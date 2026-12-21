@@ -1,0 +1,310 @@
+<!DOCTYPE html>
+<html lang="zh-CN" data-theme="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>10 · 1.5 预习：Split-K 切段唤醒 SM &amp; 多行复用 | qwen4-sm120 离线互动图解</title>
+  <script>
+    (function () {
+      try {
+        var t = localStorage.getItem('qwen4-sm120-theme') || 'dark';
+        document.documentElement.setAttribute('data-theme', t);
+      } catch (e) {
+        document.documentElement.setAttribute('data-theme', 'dark');
+      }
+    })();
+  </script>
+  <link rel="stylesheet" href="./shared_theme.css" />
+<style>
+    .tint-ok  { background: color-mix(in srgb, var(--success) 15%, transparent); border-color: var(--success); }
+    .tint-pri { background: color-mix(in srgb, var(--primary) 16%, transparent); border-color: var(--primary); }
+    .tint-war { background: color-mix(in srgb, var(--warning) 16%, transparent); border-color: var(--warning); }
+    .tint-err { background: color-mix(in srgb, var(--error) 14%, transparent); border-color: var(--error); }
+    .tint-mut { background: color-mix(in srgb, var(--muted-foreground) 8%, transparent); border-color: var(--card-border); }
+    .smooth { transition: all 220ms ease; }
+  </style>
+</head>
+<body class="bg-[var(--background)] text-[var(--foreground)] antialiased m-0 p-0">
+  <nav class="v-topbar" aria-label="课程导航">
+    <div class="v-topbar-inner">
+      <div class="v-nav-group">
+        <a class="v-nav-btn" href="./index.html">← 返回课程总目录</a>
+        <a class="v-nav-btn v-nav-btn-pri" href="../../LEARNING_GRAPH.html#1.5">🕸️ 打开知识网</a>
+      </div>
+      <div class="v-crumb">
+        <span class="v-crumb-badge">10 / 22</span>
+        <span>1.5 预习 · 两大杀招</span>
+      </div>
+      <div class="v-nav-group">
+        <a class="v-nav-btn" href="./09_three_hw_mysteries.html" title="上一节：硬件三连问：128-bit 满口径 / SM 交叉开关 / 栅栏罚站">‹ 09</a>
+        <a class="v-nav-btn" href="./11_splitk_curve_and_4pots.html" title="下一节：Split-K 甜点曲线 &amp; 左手攥 1 次 x 连炒 4 口锅">11 ›</a>
+        <button id="v-theme-btn" type="button" class="v-nav-btn">☀️ 切换亮色</button>
+      </div>
+    </div>
+  </nav>
+  <main class="v-shell">
+    <header class="v-page-head">
+      <div class="v-page-meta">
+        <span>1.5 预习 · 两大杀招</span>
+        <a class="v-crumb-badge" href="../../LEARNING_GRAPH.html#1.5" title="在知识网中定位此节点">节点 1.5</a>
+        <span class="font-mono">Split-K 填满 36 SM · MultiRow 省 75% x 搬运</span>
+      </div>
+      <h1 class="v-page-title">10 · 1.5 预习：Split-K 切段唤醒 SM &amp; 多行复用</h1>
+      <p class="v-page-sub">图解小输出维度怎么把长 K 切成多段派给更多车间并行算，以及如何顺手复用输入向量 x 压榨物理带宽。</p>
+    </header>
+
+    <section class="v-stage-card">
+<div class="py-1.5 space-y-2.5 min-w-0">
+    <!-- 唯一紧凑控制栏 -->
+    <div class="flex flex-wrap items-center justify-between gap-2 pb-2 border-b border-[var(--card-border)] text-xs">
+      <div class="flex flex-wrap items-center gap-1.5">
+        <button id="tab-sk" type="button" class="px-2.5 py-1 rounded-md font-semibold border cursor-pointer">🔪 绝招 ①：Split-K 拦腰切段</button>
+        <button id="tab-mr" type="button" class="px-2.5 py-1 rounded-md font-semibold border cursor-pointer">♻️ 绝招 ②：多行复用输入 x</button>
+      </div>
+      <span id="sub-controls" class="flex items-center gap-1.5"></span>
+    </div>
+
+    <!-- ==================== 视图 ①：Split-K ==================== -->
+    <div id="view-sk" class="space-y-2.5 text-xs">
+      <div class="grid grid-cols-1 sm:grid-cols-12 gap-3 items-stretch">
+        <!-- 左：把第 0 行 (K=2048) 切段示意 -->
+        <div class="sm:col-span-6 p-2.5 rounded-lg border border-[var(--card-border)] bg-[var(--content)] space-y-2">
+          <div class="flex items-center justify-between">
+            <span class="font-semibold">把 1 条长行（K=2048）切几段？</span>
+            <span id="sk-seg-len" class="font-mono text-[var(--primary)] font-bold"></span>
+          </div>
+          <div id="sk-bar" class="grid gap-1.5"></div>
+          <div id="sk-merge-box" class="p-2 rounded border text-xs"></div>
+        </div>
+
+        <!-- 右：512×2048 在 36 车间上的波次利用率 -->
+        <div class="sm:col-span-6 p-2.5 rounded-lg border border-[var(--card-border)] bg-[var(--content)] space-y-2">
+          <div class="flex items-center justify-between">
+            <span class="font-semibold">512×2048 派出的工队数（36 车间）</span>
+            <span id="sk-blks" class="font-mono font-bold"></span>
+          </div>
+          <div id="sk-waves" class="space-y-1.5"></div>
+          <div id="sk-wave-note" class="text-[var(--muted-foreground)] leading-snug"></div>
+        </div>
+      </div>
+      <div id="sk-bottom" class="pt-2 border-t border-[var(--card-border)] leading-relaxed"></div>
+    </div>
+
+    <!-- ==================== 视图 ②：多行寄存器复用 x ==================== -->
+    <div id="view-mr" class="hidden space-y-2.5 text-xs">
+      <div class="grid grid-cols-1 sm:grid-cols-12 gap-3 items-stretch">
+        <!-- 左：1 次读 x 喂几行权重 -->
+        <div class="sm:col-span-7 p-2.5 rounded-lg border border-[var(--card-border)] bg-[var(--content)] space-y-2">
+          <div class="font-semibold">每读 1 次输入向量 <code class="font-mono">x</code> 进随身口袋，喂给几行权重 <code class="font-mono">W</code>？</div>
+          <div id="mr-diagram" class="space-y-1.5"></div>
+        </div>
+
+        <!-- 右：指令账本对比 -->
+        <div class="sm:col-span-5 p-2.5 rounded-lg border border-[var(--card-border)] bg-[var(--content)] space-y-2">
+          <div class="font-semibold">搬 4 行权重总共要发多少加载指令？</div>
+          <div class="space-y-1.5 font-mono">
+            <div class="flex justify-between">
+              <span class="text-[var(--muted-foreground)]">搬权重 W (必需):</span>
+              <span class="font-bold text-[var(--primary)]">32 条 LDG.128</span>
+            </div>
+            <div class="flex justify-between">
+              <span class="text-[var(--muted-foreground)]">重复搬输入 x:</span>
+              <span id="mr-x-ins" class="font-bold"></span>
+            </div>
+            <div class="pt-1 border-t border-[var(--card-border)] flex justify-between">
+              <span class="font-semibold">总加载指令数:</span>
+              <span id="mr-total" class="font-bold"></span>
+            </div>
+          </div>
+          <div id="mr-pocket" class="p-2 rounded border text-xs"></div>
+        </div>
+      </div>
+      <div id="mr-bottom" class="pt-2 border-t border-[var(--card-border)] leading-relaxed"></div>
+    </div>
+  </div>
+    </section>
+
+    <footer class="v-pager">
+      <a class="v-pager-link" href="./09_three_hw_mysteries.html">← 上一节：09 · 硬件三连问：128-bit 满口径 / SM 交…</a>
+      <a class="v-pager-link" href="./index.html">📚 全部 22 个互动图解</a>
+      <a class="v-pager-link" href="./11_splitk_curve_and_4pots.html">下一节：11 · Split-K 甜点曲线 &amp; 左手攥 1 次 x… →</a>
+    </footer>
+  </main>
+<script>
+    let tab = 'sk';
+    let splitK = 4;
+    let rowsPerWarp = 4;
+
+    function renderSubControls() {
+      const box = document.getElementById('sub-controls');
+      box.innerHTML = '';
+      if (tab === 'sk') {
+        [1, 2, 4].forEach(s => {
+          const b = document.createElement('button');
+          b.type = 'button';
+          b.className = 'px-2 py-0.5 rounded border font-mono cursor-pointer ' + (
+            splitK === s ? 'bg-[var(--primary)] text-[var(--primary-foreground)] border-[var(--primary)] font-bold'
+                         : 'border-[var(--border)] text-[var(--muted-foreground)]'
+          );
+          b.textContent = s === 1 ? '不切 (S=1)' : `切 ${s} 段 (S=${s})`;
+          b.onclick = () => { splitK = s; render(); };
+          box.appendChild(b);
+        });
+      } else {
+        [1, 4].forEach(r => {
+          const b = document.createElement('button');
+          b.type = 'button';
+          b.className = 'px-2 py-0.5 rounded border font-mono cursor-pointer ' + (
+            rowsPerWarp === r ? 'bg-[var(--primary)] text-[var(--primary-foreground)] border-[var(--primary)] font-bold'
+                              : 'border-[var(--border)] text-[var(--muted-foreground)]'
+          );
+          b.textContent = r === 1 ? '1行/队 (v2/v3)' : '4行/队 (复用x)';
+          b.onclick = () => { rowsPerWarp = r; render(); };
+          box.appendChild(b);
+        });
+      }
+    }
+
+    function renderSK() {
+      const segLen = 2048 / splitK;
+      const totalBlks = 64 * splitK; // 512 rows / 8 rows per block = 64
+      const fullWaves = Math.floor(totalBlks / 36);
+      const tail = totalBlks % 36;
+      const eff = (totalBlks / (Math.ceil(totalBlks / 36) * 36)) * 100;
+
+      document.getElementById('sk-seg-len').textContent = `每段 ${segLen} 格 · ${splitK} 个小队并跑`;
+      const bar = document.getElementById('sk-bar');
+      bar.style.gridTemplateColumns = `repeat(${splitK}, minmax(0, 1fr))`;
+      bar.innerHTML = '';
+      for (let i = 0; i < splitK; i++) {
+        const d = document.createElement('div');
+        d.className = 'smooth h-11 rounded-md border flex flex-col items-center justify-center font-mono ' + (splitK === 1 ? 'tint-war text-[var(--warning)]' : 'tint-ok text-[var(--success)]');
+        d.innerHTML = `<span class="font-bold">小队${i + 1}</span><span>[${i * segLen}..${(i + 1) * segLen - 1}]</span>`;
+        bar.appendChild(d);
+      }
+
+      const mbox = document.getElementById('sk-merge-box');
+      if (splitK === 1) {
+        mbox.className = 'p-2 rounded border tint-mut text-[var(--muted-foreground)]';
+        mbox.textContent = '1 个小队独吞整行 → 不用二次合并，但整张卡只凑出 64 个工队！';
+      } else {
+        mbox.className = 'p-2 rounded border tint-pri text-[var(--primary)]';
+        mbox.innerHTML = `<strong>代价极小：</strong>${splitK} 个小队各自算出 1/${splitK} 小计，最后把 ${splitK} 个小数加回 <code>y[row]</code>（只多了几百字节写回）！`;
+      }
+
+      const blksEl = document.getElementById('sk-blks');
+      blksEl.textContent = `${totalBlks} 工队 (${(totalBlks / 36).toFixed(2)} 波)`;
+      blksEl.className = 'font-mono font-bold ' + (splitK >= 4 ? 'text-[var(--success)]' : 'text-[var(--warning)]');
+
+      const wavesEl = document.getElementById('sk-waves');
+      wavesEl.innerHTML = '';
+      const showWaves = Math.min(3, fullWaves);
+      for (let w = 0; w < showWaves; w++) {
+        wavesEl.innerHTML += `
+          <div class="flex items-center gap-2 font-mono">
+            <span class="w-16 text-[var(--muted-foreground)]">第${w + 1}波</span>
+            <div class="flex-1 h-3 rounded-full bg-[var(--card)] overflow-hidden"><div class="h-full bg-[var(--success)]" style="width:100%"></div></div>
+            <span class="w-16 text-right text-[var(--success)]">36/36 满</span>
+          </div>`;
+      }
+      if (fullWaves > 3) {
+        wavesEl.innerHTML += `<div class="text-center font-mono text-[var(--muted-foreground)]">… 共 ${fullWaves} 波全满载 (36/36) …</div>`;
+      }
+      if (tail > 0) {
+        const pct = (tail / 36 * 100).toFixed(0);
+        wavesEl.innerHTML += `
+          <div class="flex items-center gap-2 font-mono">
+            <span class="w-16 text-[var(--warning)] font-bold">尾波</span>
+            <div class="flex-1 h-3 rounded-full bg-[var(--card)] overflow-hidden"><div class="h-full bg-[var(--warning)]" style="width:${pct}%"></div></div>
+            <span class="w-16 text-right text-[var(--warning)]">${tail}/36 (${36 - tail}闲)</span>
+          </div>`;
+      }
+      document.getElementById('sk-wave-note').textContent =
+        `综合车间利用率：${eff.toFixed(1)}%（${splitK === 1 ? '仅 1.78 波，刚起速就收工！' : splitK === 2 ? '翻倍到 3.56 波，尾巴摊薄！' : '高达 7.11 波！36 车间火力全开 + 尾波损失被摊薄到极致！'}）`;
+
+      document.getElementById('sk-bottom').innerHTML =
+        splitK === 1
+          ? '<span class="font-semibold text-[var(--warning)]">为什么 512×2048 目前只跑到 54% 带宽？</span> 只有 64 个工队，36 个车间还没把显存延迟完全遮住就结束了！点右上角 <strong>「切 4 段 (S=4)」</strong> 看看工队数怎么瞬间翻 4 倍！'
+          : `<span class="font-semibold text-[var(--success)]">Split-K = ${splitK} 的精髓：</span>既然“行数 N=512”太少分不出足够工队，就<strong>改切“长度 K=2048”</strong>！把 64 个工队拆成 <strong>${totalBlks} 个</strong>，像把大任务剁碎喂饱 36 个车间——后面 <code>3.5 FlashDecoding</code>（长对话稀疏注意力）用的也是完全同一招！`;
+    }
+
+    function renderMR() {
+      const diag = document.getElementById('mr-diagram');
+      if (rowsPerWarp === 1) {
+        diag.innerHTML = `
+          <div class="p-2 rounded border tint-war space-y-1 font-mono">
+            <div>小队 0：读 <strong>x</strong> → 乘 W[第0行] → acc0</div>
+            <div>小队 1：再读一遍 <strong>x</strong> → 乘 W[第1行] → acc1</div>
+            <div>小队 2：再读一遍 <strong>x</strong> → 乘 W[第2行] → acc2</div>
+            <div>小队 3：再读一遍 <strong>x</strong> → 乘 W[第3行] → acc3</div>
+          </div>
+          <div class="text-[var(--muted-foreground)]">同样的一条输入 <code>x</code>，4 个小队傻傻各自发指令读了 <strong>4 遍</strong>！</div>
+        `;
+        document.getElementById('mr-x-ins').className = 'font-bold text-[var(--error)]';
+        document.getElementById('mr-x-ins').textContent = '32 条 LDG.128 (占一半!)';
+        document.getElementById('mr-total').className = 'font-bold text-[var(--warning)]';
+        document.getElementById('mr-total').textContent = '64 条加载指令';
+        document.getElementById('mr-pocket').className = 'p-2 rounded border tint-mut text-[var(--muted-foreground)]';
+        document.getElementById('mr-pocket').textContent = '口袋占用：1 个累加器 acc0（很省口袋，但 x 指令浪费一半！）';
+        document.getElementById('mr-bottom').innerHTML =
+          '<span class="font-semibold text-[var(--warning)]">问题在哪？</span> 哪怕 <code>x</code> 躺在 L1 缓存里很快，发 32 条读 <code>x</code> 的指令依然占着发射口！点右上角切到 <strong>「4行/队 (复用x)」</strong>！';
+      } else {
+        diag.innerHTML = `
+          <div class="p-2 rounded border tint-ok space-y-1 font-mono">
+            <div class="font-bold text-[var(--success)]">同 1 个小队：只读 1 次 x 放口袋！</div>
+            <div class="pl-3">├─ 乘 W[第0行] → acc0</div>
+            <div class="pl-3">├─ 乘 W[第1行] → acc1</div>
+            <div class="pl-3">├─ 乘 W[第2行] → acc2</div>
+            <div class="pl-3">└─ 乘 W[第3行] → acc3</div>
+          </div>
+          <div class="text-[var(--muted-foreground)]">1 次抓 <code>x</code> 连喂 4 行权重，还能同时发 4 路独立乘加，算力流水线毫不卡顿！</div>
+        `;
+        document.getElementById('mr-x-ins').className = 'font-bold text-[var(--success)]';
+        document.getElementById('mr-x-ins').textContent = '仅 8 条 LDG.128 (↓4×!)';
+        document.getElementById('mr-total').className = 'font-bold text-[var(--success)]';
+        document.getElementById('mr-total').textContent = '40 条 (↓37.5%!)';
+        document.getElementById('mr-pocket').className = 'p-2 rounded border tint-pri text-[var(--primary)]';
+        document.getElementById('mr-pocket').textContent = '口袋注意：需要 4 个累加器 acc0..acc3，必须盯死 ptxas 0 spill！';
+        document.getElementById('mr-bottom').innerHTML =
+          '<span class="font-semibold text-[var(--success)]">这就是“多行寄存器复用”：</span>把 <code>x</code> 锁在随身口袋里一鱼四吃，<strong>80% 的加载火力全部用来搬真正的大头权重 W</strong>！注意它和 Split-K 刚好互补：行数少时用 Split-K 拆工队，行数多（如 2048×2048）时用多行复用压榨极限！';
+      }
+    }
+
+    function render() {
+      const bSk = document.getElementById('tab-sk');
+      const bMr = document.getElementById('tab-mr');
+      bSk.className = 'px-2.5 py-1 rounded-md font-semibold border cursor-pointer ' + (tab === 'sk' ? 'bg-[var(--primary)] text-[var(--primary-foreground)] border-[var(--primary)]' : 'border-[var(--border)] text-[var(--muted-foreground)]');
+      bMr.className = 'px-2.5 py-1 rounded-md font-semibold border cursor-pointer ' + (tab === 'mr' ? 'bg-[var(--primary)] text-[var(--primary-foreground)] border-[var(--primary)]' : 'border-[var(--border)] text-[var(--muted-foreground)]');
+      document.getElementById('view-sk').classList.toggle('hidden', tab !== 'sk');
+      document.getElementById('view-mr').classList.toggle('hidden', tab !== 'mr');
+      renderSubControls();
+      if (tab === 'sk') renderSK();
+      else renderMR();
+    }
+
+    document.getElementById('tab-sk').onclick = () => { tab = 'sk'; render(); };
+    document.getElementById('tab-mr').onclick = () => { tab = 'mr'; render(); };
+    render();
+  </script>
+  <script>
+    (function () {
+      var btn = document.getElementById('v-theme-btn');
+      function syncLabel() {
+        var cur = document.documentElement.getAttribute('data-theme') || 'dark';
+        if (btn) btn.textContent = cur === 'dark' ? '☀️ 切换亮色' : '🌙 切换暗色';
+      }
+      syncLabel();
+      if (btn) {
+        btn.addEventListener('click', function () {
+          var cur = document.documentElement.getAttribute('data-theme') || 'dark';
+          var next = cur === 'dark' ? 'light' : 'dark';
+          document.documentElement.setAttribute('data-theme', next);
+          try { localStorage.setItem('qwen4-sm120-theme', next); } catch (e) {}
+          syncLabel();
+          window.dispatchEvent(new Event('themechange'));
+        });
+      }
+    })();
+  </script>
+</body>
+</html>

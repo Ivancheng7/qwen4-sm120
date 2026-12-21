@@ -1,0 +1,720 @@
+<!DOCTYPE html>
+<html lang="zh-CN" data-theme="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>01 · 把显卡当成 36 个车间的快递大工厂（4 标签完整游乐场） | qwen4-sm120 离线互动图解</title>
+  <script>
+    (function () {
+      try {
+        var t = localStorage.getItem('qwen4-sm120-theme') || 'dark';
+        document.documentElement.setAttribute('data-theme', t);
+      } catch (e) {
+        document.documentElement.setAttribute('data-theme', 'dark');
+      }
+    })();
+  </script>
+  <link rel="stylesheet" href="./shared_theme.css" />
+<style>
+    .tint-err { background: color-mix(in srgb, var(--error) 14%, transparent); border-color: var(--error); }
+    .tint-ok  { background: color-mix(in srgb, var(--success) 14%, transparent); border-color: var(--success); }
+    .tint-pri { background: color-mix(in srgb, var(--primary) 14%, transparent); border-color: var(--primary); }
+    .tint-war { background: color-mix(in srgb, var(--warning) 16%, transparent); border-color: var(--warning); }
+    .tint-mut { background: color-mix(in srgb, var(--muted-foreground) 8%, transparent); border-color: var(--card-border); }
+    .bar-fill { transition: width 450ms cubic-bezier(0.22, 1, 0.36, 1); }
+    .tile-anim { transition: all 220ms ease; }
+  </style>
+</head>
+<body class="bg-[var(--background)] text-[var(--foreground)] antialiased m-0 p-0">
+  <nav class="v-topbar" aria-label="课程导航">
+    <div class="v-topbar-inner">
+      <div class="v-nav-group">
+        <a class="v-nav-btn" href="./index.html">← 返回课程总目录</a>
+        <a class="v-nav-btn v-nav-btn-pri" href="../../LEARNING_GRAPH.html#0.1">🕸️ 打开知识网</a>
+      </div>
+      <div class="v-crumb">
+        <span class="v-crumb-badge">01 / 22</span>
+        <span>第 0/1 课 · 4 合 1 游乐场</span>
+      </div>
+      <div class="v-nav-group">
+        
+        <a class="v-nav-btn" href="./02_coalescing_boxes.html" title="下一节：快递箱拼车模拟器：未合并 6.25% vs 合并 100%">02 ›</a>
+        <button id="v-theme-btn" type="button" class="v-nav-btn">☀️ 切换亮色</button>
+      </div>
+    </div>
+  </nav>
+<div class="max-w-5xl mx-auto px-4 py-5 sm:px-6 sm:py-7 space-y-5 min-w-0">
+
+    <!-- 顶栏 -->
+    <header class="space-y-1.5">
+      <div class="flex flex-wrap items-center gap-2">
+        <span class="px-2.5 py-0.5 rounded-full text-xs font-semibold tint-pri border text-[var(--primary)]">第 1 课 · 零黑话图解</span>
+        <span class="text-xs text-[var(--muted-foreground)]">基于你本机 RTX 5060 Ti 16 GB 真实跑分数据</span>
+      </div>
+      <h1 class="text-xl sm:text-2xl font-bold tracking-tight">把显卡想象成一座“36 个车间的快递大工厂”</h1>
+      <p class="text-sm text-[var(--muted-foreground)]">
+        先彻底忘掉专业术语，亲手点点下面 4 个小实验，5 分钟看懂：<strong>为什么我们写的 v0 慢了 8~16 倍、为什么小矩阵反而没变快、以及裁判为什么要“先清桌面”</strong>。
+      </p>
+    </header>
+
+    <!-- 标签页导航 -->
+    <nav class="flex gap-2 overflow-x-auto whitespace-nowrap pb-1 border-b border-[var(--border)]" role="tablist">
+      <button data-tab="lab1" class="tab-btn px-3.5 py-2 rounded-t-lg text-sm font-semibold border-b-2 cursor-pointer">
+        ① 快递拼车（为什么慢 8 倍）
+      </button>
+      <button data-tab="lab2" class="tab-btn px-3.5 py-2 rounded-t-lg text-sm font-semibold border-b-2 cursor-pointer">
+        ② 36 个车间摸鱼地图（为何 512 没变快）
+      </button>
+      <button data-tab="lab3" class="tab-btn px-3.5 py-2 rounded-t-lg text-sm font-semibold border-b-2 cursor-pointer">
+        ③ 小桌面 vs 大仓库（为何要刷冷 L2）
+      </button>
+      <button data-tab="lab4" class="tab-btn px-3.5 py-2 rounded-t-lg text-sm font-semibold border-b-2 cursor-pointer">
+        ④ 黑话翻译成大白话
+      </button>
+    </nav>
+
+    <!-- ==================== LAB 1: 合并访存 ==================== -->
+    <section id="panel-lab1" class="tab-panel space-y-4">
+      <div class="bg-[var(--card)] border border-[var(--border)] rounded-xl p-4 sm:p-5 space-y-4">
+        <div class="flex flex-wrap items-center justify-between gap-3 pb-3 border-b border-[var(--card-border)]">
+          <div>
+            <h2 class="text-base font-bold">实验 ①：快递箱拼车模拟器（合并访存 vs 未合并访存）</h2>
+            <p class="text-xs text-[var(--muted-foreground)] mt-0.5">
+              显存不会“一个数字一个数字”地搬，它每次固定搬一整箱（真卡上是 <strong>32 字节 = 16 个数字</strong>）。下面用 4 格代表 1 箱、4 个工人代表 1 队（真卡是 32 人）。
+            </p>
+          </div>
+          <div class="flex flex-wrap items-center gap-2 text-xs">
+            <button id="l1-v0" class="px-3 py-1.5 rounded-lg font-semibold border cursor-pointer">v0 笨办法（竖着拿）</button>
+            <button id="l1-v1" class="px-3 py-1.5 rounded-lg font-semibold border cursor-pointer">v1 聪明办法（横着拼车）</button>
+            <button id="l1-step" class="px-3 py-1.5 rounded-lg border border-[var(--border)] bg-[var(--secondary)] text-[var(--secondary-foreground)] cursor-pointer">下一拍</button>
+            <button id="l1-play" class="px-3 py-1.5 rounded-lg border border-[var(--border)] bg-[var(--secondary)] text-[var(--secondary-foreground)] cursor-pointer">暂停</button>
+          </div>
+        </div>
+
+        <!-- 两个视角对比 -->
+        <div class="grid grid-cols-1 lg:grid-cols-2 gap-5">
+          <div class="space-y-2">
+            <div class="flex items-center justify-between text-xs">
+              <span class="font-semibold">人脑视角：二维矩阵 W（4行 × 8列）</span>
+              <span id="l1-coord-hint" class="font-mono text-[var(--muted-foreground)]"></span>
+            </div>
+            <div id="l1-matrix" class="grid grid-cols-8 gap-1.5"></div>
+            <p class="text-xs text-[var(--muted-foreground)]">
+              我们要算 <code class="font-mono">y[行] = 第行所有数字 × 输入x 再相加</code>。看高亮的 4 个工人（工0~工3）这一拍分别伸手拿哪一格！
+            </p>
+          </div>
+
+          <div class="space-y-2">
+            <div class="flex items-center justify-between text-xs">
+              <span class="font-semibold">显存真实视角：拉直成一排，每 4 格打成一个快递箱</span>
+              <span id="l1-box-count" class="font-mono font-bold"></span>
+            </div>
+            <div id="l1-boxes" class="grid grid-cols-2 gap-2"></div>
+            <p id="l1-explain" class="text-xs leading-relaxed p-3 rounded-lg border"></p>
+          </div>
+        </div>
+
+        <!-- 5060 Ti 真实测速对照条 -->
+        <div class="pt-3 border-t border-[var(--card-border)] space-y-2.5">
+          <div class="text-xs font-semibold text-[var(--muted-foreground)]">你本机 RTX 5060 Ti 真实成绩单（形状 2048×2048，冷 L2 真实读仓库速度）：</div>
+          <div class="space-y-2 text-xs">
+            <div class="space-y-1">
+              <div class="flex justify-between">
+                <span class="font-medium">你的 5060 Ti 搬运天花板（D2D 实测极限）</span>
+                <span class="font-mono font-semibold tabular-nums">382.94 GB/s (100%)</span>
+              </div>
+              <div class="h-3 rounded-full bg-[var(--content)] overflow-hidden">
+                <div class="h-full rounded-full bg-[var(--primary)]" style="width: 100%"></div>
+              </div>
+            </div>
+            <div class="space-y-1">
+              <div class="flex justify-between">
+                <span class="font-medium">官方裁判 cuBLASLt（会拼车 + 喂满车间）</span>
+                <span class="font-mono font-semibold tabular-nums text-[var(--success)]">341.67 GB/s (89.2% · 24.58 µs)</span>
+              </div>
+              <div class="h-3 rounded-full bg-[var(--content)] overflow-hidden">
+                <div class="h-full rounded-full bg-[var(--success)]" style="width: 89.2%"></div>
+              </div>
+            </div>
+            <div class="space-y-1">
+              <div class="flex justify-between">
+                <span class="font-medium">我们的 v0 笨办法（狂发空车，仅用 6.25% 箱子）</span>
+                <span class="font-mono font-semibold tabular-nums text-[var(--error)]">43.99 GB/s (11.5% · 190.88 µs · 慢 7.77 倍)</span>
+              </div>
+              <div class="h-3 rounded-full bg-[var(--content)] overflow-hidden">
+                <div class="h-full rounded-full bg-[var(--error)]" style="width: 11.5%"></div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ==================== LAB 2: 36 SM 摸鱼地图 ==================== -->
+    <section id="panel-lab2" class="tab-panel hidden space-y-4">
+      <div class="bg-[var(--card)] border border-[var(--border)] rounded-xl p-4 sm:p-5 space-y-4">
+        <div class="flex flex-wrap items-center justify-between gap-3 pb-3 border-b border-[var(--card-border)]">
+          <div>
+            <h2 class="text-base font-bold">实验 ②：RTX 5060 Ti 的 36 个独立车间（SM）都在干嘛？</h2>
+            <p class="text-xs text-[var(--muted-foreground)] mt-0.5">
+              点击切换不同矩阵大小，看看 36 个车间里到底有几个在干活、几个在躺平摸鱼！
+            </p>
+          </div>
+          <button id="l2-race" class="px-3.5 py-1.5 rounded-lg text-xs font-semibold bg-[var(--primary)] text-[var(--primary-foreground)] cursor-pointer">
+            ▶ 播放车间干活过程
+          </button>
+        </div>
+
+        <!-- 形状选择按钮 -->
+        <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2 text-xs">
+          <button data-shape="2048x2048" class="l2-shape-btn text-left p-3 rounded-lg border cursor-pointer">
+            <div class="font-bold">A. 2048 × 2048（v0）</div>
+            <div class="text-[var(--muted-foreground)] mt-0.5">权重 8 MiB · 8/36 车间干活</div>
+            <div class="font-mono font-semibold text-[var(--error)] mt-1">190.88 µs · 43.99 GB/s</div>
+          </button>
+          <button data-shape="512x2048" class="l2-shape-btn text-left p-3 rounded-lg border cursor-pointer">
+            <div class="font-bold">B. 512 × 2048（v0）</div>
+            <div class="text-[var(--muted-foreground)] mt-0.5">权重仅 2 MiB · 2/36 车间干活！</div>
+            <div class="font-mono font-semibold text-[var(--error)] mt-1">190.91 µs · 11.01 GB/s</div>
+          </button>
+          <button data-shape="2048x512" class="l2-shape-btn text-left p-3 rounded-lg border cursor-pointer">
+            <div class="font-bold">C. 2048 × 512（v0）</div>
+            <div class="text-[var(--muted-foreground)] mt-0.5">权重 2 MiB · 8 车间，但步数短 4 倍</div>
+            <div class="font-mono font-semibold text-[var(--warning)] mt-1">51.58 µs · 40.75 GB/s</div>
+          </button>
+          <button data-shape="v1_preview" class="l2-shape-btn text-left p-3 rounded-lg border cursor-pointer">
+            <div class="font-bold">D. 下节课 v1 预告</div>
+            <div class="text-[var(--muted-foreground)] mt-0.5">1 队 32 人算 1 行 → 36/36 全开火！</div>
+            <div class="font-mono font-semibold text-[var(--success)] mt-1">车间满载 + 100% 拼车</div>
+          </button>
+        </div>
+
+        <!-- 36 SM 网格 -->
+        <div class="grid grid-cols-1 lg:grid-cols-3 gap-4 items-start">
+          <div class="lg:col-span-2 space-y-2">
+            <div class="flex items-center justify-between text-xs">
+              <span class="font-semibold">RTX 5060 Ti 芯片俯视图（一共 36 个 SM 车间）</span>
+              <span id="l2-sm-summary" class="font-mono font-semibold"></span>
+            </div>
+            <div id="l2-sm-grid" class="grid grid-cols-6 gap-2"></div>
+          </div>
+
+          <!-- 右侧核心解说 -->
+          <div class="space-y-3">
+            <div id="l2-card-info" class="p-3.5 rounded-lg border space-y-2 text-xs leading-relaxed"></div>
+            <div class="p-3.5 rounded-lg border border-[var(--card-border)] bg-[var(--content)] space-y-1.5 text-xs">
+              <div class="font-bold">💡 一句话破案：为什么 512×2048 没变快？</div>
+              <p class="text-[var(--muted-foreground)] leading-relaxed">
+                就像你包下 <strong>36 个收银台</strong>：<br/>
+                • 来了 8 个推满 2048 件商品的顾客 → 开 8 个台子，每人刷 2048 件 → 等 <strong>191 微秒</strong>。<br/>
+                • 只来 2 个推满 2048 件商品的顾客 → 开 2 个台子，每人还是刷 2048 件 → 照样等 <strong>191 微秒</strong>！<br/>
+                商品总数少 4 倍，收银总耗时一秒没省，吞吐速度直接掉成 1/4（<strong>11.01 GB/s</strong>）！
+              </p>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ==================== LAB 3: 冷热 L2 ==================== -->
+    <section id="panel-lab3" class="tab-panel hidden space-y-4">
+      <div class="bg-[var(--card)] border border-[var(--border)] rounded-xl p-4 sm:p-5 space-y-4">
+        <div class="flex flex-wrap items-center justify-between gap-3 pb-3 border-b border-[var(--card-border)]">
+          <div>
+            <h2 class="text-base font-bold">实验 ③：超快小桌面（32 MiB L2）vs 大仓库（16 GB 显存）</h2>
+            <p class="text-xs text-[var(--muted-foreground)] mt-0.5">
+              为什么不刷 L2 会测出“比物理极限还快 1.7 倍”的假速度？点下面切换两种测试方式看看！
+            </p>
+          </div>
+          <div class="flex flex-wrap gap-2 text-xs">
+            <button id="l3-warm" class="px-3 py-1.5 rounded-lg font-semibold border cursor-pointer">作弊测法：不刷桌面（热 L2）</button>
+            <button id="l3-cold" class="px-3 py-1.5 rounded-lg font-semibold border cursor-pointer">铁面裁判：先清桌面（冷 L2）</button>
+            <button id="l3-run" class="px-3 py-1.5 rounded-lg font-semibold bg-[var(--primary)] text-[var(--primary-foreground)] cursor-pointer">▶ 再跑 1 轮</button>
+          </div>
+        </div>
+
+        <!-- 桌面与仓库示意 -->
+        <div class="grid grid-cols-1 md:grid-cols-3 gap-4 items-stretch">
+          <!-- 仓库 -->
+          <div id="l3-dram-box" class="p-4 rounded-xl border border-[var(--border)] bg-[var(--content)] flex flex-col justify-between space-y-3">
+            <div>
+              <div class="text-xs font-semibold text-[var(--muted-foreground)]">📦 大仓库（GDDR7 主显存）</div>
+              <div class="text-lg font-bold mt-0.5">16 GB 容量</div>
+              <div class="text-xs text-[var(--muted-foreground)] mt-1">
+                物理通道极限：448 GB/s<br/>实测通道极限：<strong>382.94 GB/s</strong>
+              </div>
+            </div>
+            <div class="p-2.5 rounded-lg border border-[var(--card-border)] bg-[var(--card)] text-xs">
+              里面存着完整的 Qwen4 权重（几十 GB）和当前测试的 <strong>8 MiB 权重块 W</strong>。
+            </div>
+            <div id="l3-dram-status" class="text-xs font-semibold"></div>
+          </div>
+
+          <!-- 桌面 L2 -->
+          <div id="l3-l2-box" class="p-4 rounded-xl border flex flex-col justify-between space-y-3">
+            <div>
+              <div class="text-xs font-semibold text-[var(--muted-foreground)]">⚡ 超快小桌面（L2 Cache）</div>
+              <div class="text-lg font-bold mt-0.5">仅 32 MiB 容量</div>
+              <div class="text-xs text-[var(--muted-foreground)] mt-1">
+                离计算车间极近，桌面取货速度 <strong>&gt; 760 GB/s</strong>！
+              </div>
+            </div>
+            <!-- 32 MiB 桌面槽位可视化（4 格 × 8 MiB） -->
+            <div class="space-y-1.5">
+              <div class="text-xs text-[var(--muted-foreground)]">桌面空间（4 格 × 8 MiB = 32 MiB）：</div>
+              <div id="l3-l2-slots" class="grid grid-cols-4 gap-1.5"></div>
+            </div>
+            <div id="l3-l2-status" class="text-xs font-semibold"></div>
+          </div>
+
+          <!-- 裁判读数表 -->
+          <div class="p-4 rounded-xl border border-[var(--border)] bg-[var(--content)] flex flex-col justify-between space-y-3">
+            <div>
+              <div class="text-xs font-semibold text-[var(--muted-foreground)]">⏱️ 裁判测速结果（2048×2048）</div>
+              <div id="l3-round-label" class="text-xs font-mono text-[var(--muted-foreground)] mt-0.5"></div>
+            </div>
+            <div class="space-y-2.5">
+              <div class="p-2.5 rounded-lg border border-[var(--card-border)] bg-[var(--card)]">
+                <div class="text-xs text-[var(--muted-foreground)]">cuBLASLt 测得速度</div>
+                <div id="l3-cublas-speed" class="text-xl font-bold font-mono tabular-nums mt-0.5"></div>
+                <div id="l3-cublas-note" class="text-xs mt-0.5"></div>
+              </div>
+              <div class="p-2.5 rounded-lg border border-[var(--card-border)] bg-[var(--card)]">
+                <div class="text-xs text-[var(--muted-foreground)]">我们的 v0 测得速度</div>
+                <div id="l3-v0-speed" class="text-xl font-bold font-mono tabular-nums mt-0.5"></div>
+                <div id="l3-v0-note" class="text-xs mt-0.5"></div>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <div id="l3-explanation" class="p-3.5 rounded-lg border text-xs leading-relaxed"></div>
+      </div>
+    </section>
+
+    <!-- ==================== LAB 4: 大白话词典 ==================== -->
+    <section id="panel-lab4" class="tab-panel hidden space-y-4">
+      <div class="bg-[var(--card)] border border-[var(--border)] rounded-xl p-4 sm:p-5 space-y-4">
+        <div class="flex flex-wrap items-center justify-between gap-2 pb-3 border-b border-[var(--card-border)]">
+          <div>
+            <h2 class="text-base font-bold">实验 ④：把第 1 课的黑话全部翻译成大白话</h2>
+            <p class="text-xs text-[var(--muted-foreground)] mt-0.5">点每张卡片可以打勾标记“我懂啦”，完全不需要死背英文！</p>
+          </div>
+          <span id="l4-progress" class="px-2.5 py-1 rounded-full text-xs font-semibold tint-pri border text-[var(--primary)] tabular-nums"></span>
+        </div>
+        <div id="l4-grid" class="grid grid-cols-1 sm:grid-cols-2 gap-3"></div>
+      </div>
+    </section>
+
+  </div>
+  <div class="max-w-5xl mx-auto px-4 pb-6 sm:px-6">
+    <footer class="v-pager">
+      <span class="v-pager-link disabled">← 已是第一节</span>
+      <a class="v-pager-link" href="./index.html">📚 全部 22 个互动图解</a>
+      <a class="v-pager-link" href="./02_coalescing_boxes.html">下一节：02 · 快递箱拼车模拟器：未合并 6.25% vs 合并… →</a>
+    </footer>
+  </div>
+<script>
+    // ==================== Tabs ====================
+    const tabs = document.querySelectorAll('.tab-btn');
+    const panels = document.querySelectorAll('.tab-panel');
+    function switchTab(id) {
+      tabs.forEach(btn => {
+        const active = btn.dataset.tab === id;
+        btn.className = 'tab-btn px-3.5 py-2 rounded-t-lg text-sm font-semibold border-b-2 cursor-pointer ' + (
+          active
+            ? 'border-[var(--primary)] text-[var(--primary)] bg-[var(--card)]'
+            : 'border-transparent text-[var(--muted-foreground)] hover:text-[var(--foreground)]'
+        );
+      });
+      panels.forEach(p => {
+        p.classList.toggle('hidden', p.id !== `panel-${id}`);
+      });
+    }
+    tabs.forEach(btn => btn.addEventListener('click', () => switchTab(btn.dataset.tab)));
+    switchTab('lab1');
+
+    // ==================== LAB 1 Logic ====================
+    const L1_ROWS = 4, L1_COLS = 8, L1_BOX = 4;
+    let l1Mode = 'v0', l1Step = 0, l1Playing = true, l1Timer = null;
+
+    function renderLab1() {
+      const active = [];
+      if (l1Mode === 'v0') {
+        const c = l1Step % L1_COLS;
+        for (let r = 0; r < L1_ROWS; r++) active.push({ r, c, w: r });
+      } else {
+        const idx = l1Step % 8;
+        const r = Math.floor(idx / 2);
+        const c0 = (idx % 2) * L1_BOX;
+        for (let i = 0; i < L1_BOX; i++) active.push({ r, c: c0 + i, w: i });
+      }
+      const map = new Map();
+      const boxes = new Set();
+      active.forEach(a => {
+        const flat = a.r * L1_COLS + a.c;
+        map.set(flat, a.w);
+        boxes.add(Math.floor(flat / L1_BOX));
+      });
+
+      const bV0 = document.getElementById('l1-v0');
+      const bV1 = document.getElementById('l1-v1');
+      bV0.className = 'px-3 py-1.5 rounded-lg font-semibold border cursor-pointer ' + (l1Mode === 'v0' ? 'bg-[var(--primary)] text-[var(--primary-foreground)] border-[var(--primary)]' : 'border-[var(--border)] text-[var(--muted-foreground)]');
+      bV1.className = 'px-3 py-1.5 rounded-lg font-semibold border cursor-pointer ' + (l1Mode === 'v1' ? 'bg-[var(--primary)] text-[var(--primary-foreground)] border-[var(--primary)]' : 'border-[var(--border)] text-[var(--muted-foreground)]');
+      document.getElementById('l1-play').textContent = l1Playing ? '暂停' : '播放';
+
+      const hint = document.getElementById('l1-coord-hint');
+      const bCount = document.getElementById('l1-box-count');
+      const exp = document.getElementById('l1-explain');
+
+      if (l1Mode === 'v0') {
+        hint.textContent = `当前第 ${l1Step % L1_COLS} 列（4 人各读不同行）`;
+        bCount.className = 'font-mono font-bold text-[var(--error)]';
+        bCount.textContent = `触发 ${boxes.size} 个快递箱（浪费 75% · 真卡浪费 93.75%）`;
+        exp.className = 'text-xs leading-relaxed p-3 rounded-lg border tint-err';
+        exp.innerHTML = '<strong>为什么这么惨？</strong> 显存里第 0 行、第 1 行、第 2 行是头尾拼成一条长队的。<code>v0</code> 让工0~工3 竖着拿同一列，他们在显存里隔得老远，被迫发了 <strong>4 个箱子</strong>，每箱只挑走 1 格、剩下全扔掉！真卡上每箱 16 格只用 1 格 = <strong>6.25% 利用率</strong>，带宽直接暴毙。';
+      } else {
+        const idx = l1Step % 8;
+        const r = Math.floor(idx / 2), c0 = (idx % 2) * L1_BOX;
+        hint.textContent = `当前第 ${r} 行 [${c0}..${c0 + 3}]（4 人横着拼车）`;
+        bCount.className = 'font-mono font-bold text-[var(--success)]';
+        bCount.textContent = `只触发 ${boxes.size} 个快递箱（100% 满载！）`;
+        exp.className = 'text-xs leading-relaxed p-3 rounded-lg border tint-ok';
+        exp.innerHTML = '<strong>下节课 v1 的秘诀：</strong> 改成 1 队人手拉手横着算<strong>同一行</strong>！4 个人要的数字在显存里刚好紧挨在一起，全部装进<strong>同 1 个快递箱</strong>，0 浪费！算完后 4 个人再把各自的小计加在一起，就是这一行的最终答案。';
+      }
+
+      const matEl = document.getElementById('l1-matrix');
+      matEl.innerHTML = '';
+      for (let r = 0; r < L1_ROWS; r++) {
+        for (let c = 0; c < L1_COLS; c++) {
+          const w = map.get(r * L1_COLS + c);
+          const div = document.createElement('div');
+          div.className = 'tile-anim h-9 rounded-md border flex items-center justify-center text-xs font-mono tabular-nums ' + (
+            w !== undefined
+              ? (l1Mode === 'v0' ? 'tint-err font-bold text-[var(--error)] scale-105' : 'tint-ok font-bold text-[var(--success)] scale-105')
+              : 'tint-mut text-[var(--muted-foreground)]'
+          );
+          div.textContent = w !== undefined ? `工${w}` : `R${r}C${c}`;
+          matEl.appendChild(div);
+        }
+      }
+
+      const boxesEl = document.getElementById('l1-boxes');
+      boxesEl.innerHTML = '';
+      for (let b = 0; b < 8; b++) {
+        const hit = boxes.has(b);
+        const box = document.createElement('div');
+        box.className = 'tile-anim rounded-lg border p-2 flex items-center gap-2 ' + (
+          hit ? (l1Mode === 'v0' ? 'tint-err border-dashed' : 'tint-ok') : 'tint-mut opacity-60'
+        );
+        box.innerHTML = `<span class="text-xs font-mono shrink-0 text-[var(--muted-foreground)]">箱${b}</span>`;
+        const row = document.createElement('div');
+        row.className = 'grid grid-cols-4 gap-1 flex-1';
+        for (let s = 0; s < L1_BOX; s++) {
+          const w = map.get(b * L1_BOX + s);
+          const cell = document.createElement('div');
+          if (w !== undefined) {
+            cell.className = 'h-6 rounded flex items-center justify-center text-xs font-bold ' + (
+              l1Mode === 'v0' ? 'bg-[var(--error)] text-[var(--primary-foreground)]' : 'bg-[var(--success)] text-[var(--primary-foreground)]'
+            );
+            cell.textContent = `工${w}`;
+          } else {
+            cell.className = 'h-6 rounded flex items-center justify-center text-xs ' + (
+              hit ? 'border border-dashed border-[var(--error)] text-[var(--error)]' : 'bg-[var(--content)] text-[var(--muted-foreground)]'
+            );
+            cell.textContent = hit ? '白搬' : '·';
+          }
+          row.appendChild(cell);
+        }
+        box.appendChild(row);
+        boxesEl.appendChild(box);
+      }
+    }
+
+    function restartL1() {
+      if (l1Timer) clearInterval(l1Timer);
+      if (l1Playing) l1Timer = setInterval(() => { l1Step++; renderLab1(); }, 1100);
+    }
+    document.getElementById('l1-v0').onclick = () => { l1Mode = 'v0'; l1Step = 0; renderLab1(); restartL1(); };
+    document.getElementById('l1-v1').onclick = () => { l1Mode = 'v1'; l1Step = 0; renderLab1(); restartL1(); };
+    document.getElementById('l1-step').onclick = () => { l1Step++; renderLab1(); };
+    document.getElementById('l1-play').onclick = () => { l1Playing = !l1Playing; renderLab1(); restartL1(); };
+    renderLab1();
+    restartL1();
+
+    // ==================== LAB 2 Logic: 36 SMs ====================
+    const SHAPES = {
+      '2048x2048': {
+        activeSMs: 8,
+        steps: 2048,
+        timeUs: 190.88,
+        bw: 43.99,
+        mbu: 11.49,
+        tone: 'tint-err',
+        summary: '8 个干活 / 28 个摸鱼（78% 显卡在看戏）',
+        detail: '<strong>形状 2048×2048（主干投影，8 MiB）：</strong><br/>v0 每队 256 人、每人算 1 行，一共只派出 <strong>8 个工队（Block）</strong>。5060 Ti 有 36 个车间，只能亮起 8 个，其余 28 个全程发呆！亮着的车间每人串行循环 <strong>2048 次</strong>，总耗时 <strong>190.88 µs</strong>。'
+      },
+      '512x2048': {
+        activeSMs: 2,
+        steps: 2048,
+        timeUs: 190.91,
+        bw: 11.01,
+        mbu: 2.88,
+        tone: 'tint-err',
+        summary: '2 个干活 / 34 个摸鱼（94% 显卡在看戏！）',
+        detail: '<strong>形状 512×2048（MoE Gate/Up，仅 2 MiB）：</strong><br/>只有 512 行，所以仅派出 <strong>2 个工队</strong>！36 个车间里 <strong>34 个全在睡大觉</strong>。干活的那 2 个车间照样要循环 <strong>2048 次</strong>，所以耗时跟 8 MiB 一模一样（<strong>190.91 µs</strong>），带宽直接暴跌 4 倍到 <strong>11.01 GB/s</strong>！'
+      },
+      '2048x512': {
+        activeSMs: 8,
+        steps: 512,
+        timeUs: 51.58,
+        bw: 40.75,
+        mbu: 10.64,
+        tone: 'tint-war',
+        summary: '8 个干活 / 28 个摸鱼（但每人步数缩短到 1/4）',
+        detail: '<strong>形状 2048×512（MoE Down，2 MiB）：</strong><br/>还是 8 个车间在干活，但每行长度 K 只有 <strong>512</strong>（是 2048 的 1/4），所以干活时间缩短到约 1/4（<strong>51.58 µs</strong>）。但因为依然“未合并狂发空车”，带宽还是趴在 <strong>40.75 GB/s</strong> 起不来。'
+      },
+      'v1_preview': {
+        activeSMs: 36,
+        steps: 64,
+        timeUs: 0,
+        bw: 0,
+        mbu: 0,
+        tone: 'tint-ok',
+        summary: '36 / 36 车间全员开火！（下节课目标）',
+        detail: '<strong>下节课 v1（Warp-per-Row）怎么翻身？</strong><br/>以前 1 个人孤零零算 1 行；改成 <strong>1 个 Warp（32 人）合算 1 行</strong>！同样是 2048 行，工队数瞬间暴涨 32 倍，<strong>36 个车间瞬间全部喂满</strong>，而且每人只需循环 2048/32 = <strong>64 次</strong>，还实现 100% 快递满载拼车！'
+      }
+    };
+
+    let currentShape = '512x2048';
+    let raceProgress = 100;
+    let raceRaf = null;
+
+    function renderLab2() {
+      const cfg = SHAPES[currentShape];
+      document.querySelectorAll('.l2-shape-btn').forEach(btn => {
+        const on = btn.dataset.shape === currentShape;
+        btn.className = 'l2-shape-btn text-left p-3 rounded-lg border cursor-pointer ' + (
+          on ? 'tint-pri border-[var(--primary)]' : 'bg-[var(--content)] border-[var(--card-border)]'
+        );
+      });
+
+      const sumEl = document.getElementById('l2-sm-summary');
+      sumEl.textContent = cfg.summary;
+      sumEl.className = 'font-mono font-semibold ' + (currentShape === 'v1_preview' ? 'text-[var(--success)]' : 'text-[var(--error)]');
+
+      const infoEl = document.getElementById('l2-card-info');
+      infoEl.className = 'p-3.5 rounded-lg border space-y-2 text-xs leading-relaxed ' + cfg.tone;
+      infoEl.innerHTML = cfg.detail;
+
+      const grid = document.getElementById('l2-sm-grid');
+      grid.innerHTML = '';
+      for (let i = 0; i < 36; i++) {
+        const busy = i < cfg.activeSMs;
+        const tile = document.createElement('div');
+        tile.className = 'rounded-lg border p-2 flex flex-col justify-between gap-1.5 ' + (
+          busy
+            ? (currentShape === 'v1_preview' ? 'tint-ok' : 'tint-err')
+            : 'tint-mut opacity-55'
+        );
+        const statusTxt = busy ? (currentShape === 'v1_preview' ? '满载' : '干活') : '摸鱼';
+        const pct = busy ? raceProgress : 0;
+        const fillCol = currentShape === 'v1_preview' ? 'bg-[var(--success)]' : 'bg-[var(--error)]';
+        tile.innerHTML = `
+          <div class="flex items-center justify-between text-xs font-mono">
+            <span class="font-semibold">SM${i}</span>
+            <span class="${busy ? (currentShape === 'v1_preview' ? 'text-[var(--success)]' : 'text-[var(--error)]') : 'text-[var(--muted-foreground)]'}">${statusTxt}</span>
+          </div>
+          <div class="h-2 rounded-full bg-[var(--content)] overflow-hidden">
+            <div class="h-full rounded-full ${fillCol}" style="width:${pct}%"></div>
+          </div>
+        `;
+        grid.appendChild(tile);
+      }
+    }
+
+    function runRace() {
+      if (raceRaf) cancelAnimationFrame(raceRaf);
+      const cfg = SHAPES[currentShape];
+      const durationMs = cfg.steps === 2048 ? 2200 : (cfg.steps === 512 ? 600 : 320);
+      const start = performance.now();
+      function tick(now) {
+        const p = Math.min(1, (now - start) / durationMs);
+        raceProgress = Math.round(p * 100);
+        renderLab2();
+        if (p < 1) raceRaf = requestAnimationFrame(tick);
+      }
+      raceProgress = 0;
+      raceRaf = requestAnimationFrame(tick);
+    }
+
+    document.querySelectorAll('.l2-shape-btn').forEach(btn => {
+      btn.addEventListener('click', () => {
+        currentShape = btn.dataset.shape;
+        runRace();
+      });
+    });
+    document.getElementById('l2-race').addEventListener('click', runRace);
+    renderLab2();
+
+    // ==================== LAB 3 Logic: Warm vs Cold L2 ====================
+    let l3Mode = 'warm'; // 'warm' | 'cold'
+    let l3Round = 1;
+
+    function renderLab3() {
+      const bWarm = document.getElementById('l3-warm');
+      const bCold = document.getElementById('l3-cold');
+      bWarm.className = 'px-3 py-1.5 rounded-lg font-semibold border cursor-pointer ' + (l3Mode === 'warm' ? 'bg-[var(--primary)] text-[var(--primary-foreground)] border-[var(--primary)]' : 'border-[var(--border)] text-[var(--muted-foreground)]');
+      bCold.className = 'px-3 py-1.5 rounded-lg font-semibold border cursor-pointer ' + (l3Mode === 'cold' ? 'bg-[var(--primary)] text-[var(--primary-foreground)] border-[var(--primary)]' : 'border-[var(--border)] text-[var(--muted-foreground)]');
+
+      const dramBox = document.getElementById('l3-dram-box');
+      const l2Box = document.getElementById('l3-l2-box');
+      const dramSt = document.getElementById('l3-dram-status');
+      const l2St = document.getElementById('l3-l2-status');
+      const slots = document.getElementById('l3-l2-slots');
+      const rLabel = document.getElementById('l3-round-label');
+      const cSpeed = document.getElementById('l3-cublas-speed');
+      const cNote = document.getElementById('l3-cublas-note');
+      const vSpeed = document.getElementById('l3-v0-speed');
+      const vNote = document.getElementById('l3-v0-note');
+      const exp = document.getElementById('l3-explanation');
+
+      rLabel.textContent = `当前模拟：第 ${l3Round} 轮测速`;
+      slots.innerHTML = '';
+
+      if (l3Mode === 'warm') {
+        const hitCache = l3Round > 1;
+        dramBox.className = 'p-4 rounded-xl border flex flex-col justify-between space-y-3 ' + (hitCache ? 'border-[var(--border)] bg-[var(--content)] opacity-60' : 'tint-war');
+        l2Box.className = 'p-4 rounded-xl border flex flex-col justify-between space-y-3 ' + (hitCache ? 'tint-ok' : 'tint-pri');
+
+        for (let i = 0; i < 4; i++) {
+          const s = document.createElement('div');
+          if (i === 0) {
+            s.className = 'h-12 rounded-md border flex flex-col items-center justify-center text-xs font-bold tint-ok text-[var(--success)]';
+            s.innerHTML = '<span>权重 W</span><span>8 MiB</span>';
+          } else {
+            s.className = 'h-12 rounded-md border flex items-center justify-center text-xs tint-mut text-[var(--muted-foreground)]';
+            s.textContent = '空着';
+          }
+          slots.appendChild(s);
+        }
+
+        dramSt.innerHTML = hitCache
+          ? '<span class="text-[var(--muted-foreground)]">💤 没去仓库！本轮压根没读主显存</span>'
+          : '<span class="text-[var(--warning)]">🚚 第 1 轮从仓库搬了 8 MiB 上桌</span>';
+        l2St.innerHTML = hitCache
+          ? '<span class="text-[var(--success)]">⚡ 权重还躺在桌上，直接桌面秒拿！</span>'
+          : '<span class="text-[var(--primary)]">📥 刚放上桌面，后面轮次就可以偷懒了</span>';
+
+        cSpeed.className = 'text-xl font-bold font-mono tabular-nums mt-0.5 text-[var(--warning)]';
+        cSpeed.textContent = '760.34 GB/s';
+        cNote.className = 'text-xs mt-0.5 text-[var(--warning)]';
+        cNote.textContent = '虚假高分！超出显存物理极限 448 GB/s 的 170%！';
+
+        vSpeed.className = 'text-xl font-bold font-mono tabular-nums mt-0.5 text-[var(--error)]';
+        vSpeed.textContent = '42.15 GB/s';
+        vNote.className = 'text-xs mt-0.5 text-[var(--error)]';
+        vNote.textContent = '连放桌上都不快（199 µs），说明堵在拼车烂+车间少！';
+
+        exp.className = 'p-3.5 rounded-lg border text-xs leading-relaxed tint-war';
+        exp.innerHTML = '<strong>为什么这是作弊假象？</strong> 2048×2048 权重只有 8 MiB，远小于 32 MiB 的桌面（L2）。连续跑几十轮时，只有第 1 轮真的去了显存仓库，后面全在桌面上“背答案”，测出离谱的 <strong>760 GB/s</strong>！但真正跑 Qwen4-35B 聊天时，40 层有十几 GB 权重，桌面装不下，每层都必须老老实实去大仓库搬！';
+      } else {
+        dramBox.className = 'p-4 rounded-xl border flex flex-col justify-between space-y-3 tint-pri';
+        l2Box.className = 'p-4 rounded-xl border flex flex-col justify-between space-y-3 tint-err border-dashed';
+
+        for (let i = 0; i < 4; i++) {
+          const s = document.createElement('div');
+          s.className = 'h-12 rounded-md border border-dashed flex flex-col items-center justify-center text-xs font-semibold tint-err text-[var(--error)]';
+          s.innerHTML = '<span>清场数据</span><span>挤爆 L2</span>';
+          slots.appendChild(s);
+        }
+
+        dramSt.innerHTML = '<span class="text-[var(--primary)]">🚚 每一轮被迫重新从 16 GB 大仓库真搬 8 MiB！</span>';
+        l2St.innerHTML = '<span class="text-[var(--error)]">🧹 裁判赛前先冲刷 96 MiB，彻底把旧权重赶下桌！</span>';
+
+        cSpeed.className = 'text-xl font-bold font-mono tabular-nums mt-0.5 text-[var(--success)]';
+        cSpeed.textContent = '341.67 GB/s';
+        cNote.className = 'text-xs mt-0.5 text-[var(--success)]';
+        cNote.textContent = '真实显存实力！吃满 5060 Ti 天花板的 89.22%';
+
+        vSpeed.className = 'text-xl font-bold font-mono tabular-nums mt-0.5 text-[var(--error)]';
+        vSpeed.textContent = '43.99 GB/s';
+        vNote.className = 'text-xs mt-0.5 text-[var(--error)]';
+        vNote.textContent = '真实实力仅 11.49%，这就是我们要逐级优化的起点！';
+
+        exp.className = 'p-3.5 rounded-lg border text-xs leading-relaxed tint-ok';
+        exp.innerHTML = '<strong>这就是“铁面裁判”的意义：</strong> 每次正式掐表前，先用 <strong>96 MiB</strong>（桌面容量的 3 倍）把 L2 冲刷干净，逼着每个算子像真实大模型推理一样从 GDDR7 仓库真刀真枪地搬货。同时用 <strong>CUDA Graph</strong> 把几十轮打包一次性交给显卡，避免 Windows 桌面偶尔卡顿 60 微秒污染成绩。';
+      }
+    }
+
+    document.getElementById('l3-warm').onclick = () => { l3Mode = 'warm'; l3Round = 2; renderLab3(); };
+    document.getElementById('l3-cold').onclick = () => { l3Mode = 'cold'; l3Round = 1; renderLab3(); };
+    document.getElementById('l3-run').onclick = () => { l3Round++; renderLab3(); };
+    renderLab3();
+
+    // ==================== LAB 4 Logic: 词典 ====================
+    const TERMS = [
+      { term: 'GEMV', alias: '矩阵 × 向量（大模型吐字核心）', desc: '聊天时大模型每吐出 1 个新字（token），就要拿当前的 1 行输入向量 x，去乘以巨大的权重表 W。它计算量很小，瓶颈全在“搬权重够不够快”。' },
+      { term: 'Warp（32 线程）', alias: '绑在一起的 32 人小分队', desc: 'GPU 调度干活的最小单位不是 1 个人，而是 32 个人排成一队同时迈左脚、同时伸手拿数据。' },
+      { term: 'SM（共 36 个）', alias: '显卡里的 36 个独立车间', desc: '你的 RTX 5060 Ti 芯片上有 36 个一模一样的车间。工队（Block）不够多，车间就会空着摸鱼。' },
+      { term: 'Block（工队）', alias: '派进车间的施工队', desc: 'v0 里我们每队编了 256 个人（= 8 个 Warp），如果矩阵只有 512 行，就只派出 2 个队，最多只用 2 个车间！' },
+      { term: '32B Sector & 合并访存', alias: '快递箱 & 满载拼车', desc: '内存按每箱 32 字节（16 个 BF16 数字）搬货。32 个工人要的数据挨在一起就能拼车满载（合并）；隔很远就狂发空箱（未合并，只用 6.25%）。' },
+      { term: 'L2 Cache & 冷 L2 清刷', alias: '32 MiB 小桌面 & 赛前清桌面', desc: '小桌面极快但太小，不清理会把 8 MiB 测试权重一直留桌上测出假速度；赛前冲刷 96 MiB 逼它去大仓库真搬，成绩才真实。' },
+      { term: 'ptxas -v & 0 spill', alias: '编译器体检单 & 口袋够不够装', desc: '每个工人随身口袋（寄存器）极快但很小。v0 用了 36 个寄存器、0 spill，说明草稿全塞在口袋里，没被迫溢回慢速显存。' },
+      { term: 'MBU（带宽利用率）', alias: '跑出了显存天花板的几成？', desc: '你 5060 Ti 显存实测搬运极限是 382.94 GB/s。v0 跑 43.99 GB/s 就是 11.5% MBU；我们的目标是自己写到 85%+（325+ GB/s）！' }
+    ];
+    const checked = new Set();
+
+    function renderLab4() {
+      const grid = document.getElementById('l4-grid');
+      grid.innerHTML = '';
+      document.getElementById('l4-progress').textContent = `已看懂 ${checked.size} / ${TERMS.length}`;
+      TERMS.forEach((t, idx) => {
+        const ok = checked.has(idx);
+        const card = document.createElement('button');
+        card.type = 'button';
+        card.className = 'tile-anim text-left p-3.5 rounded-xl border space-y-1.5 cursor-pointer ' + (
+          ok ? 'tint-ok' : 'bg-[var(--content)] border-[var(--card-border)]'
+        );
+        card.innerHTML = `
+          <div class="flex items-center justify-between gap-2">
+            <span class="font-bold text-sm">${t.term}</span>
+            <span class="text-xs px-2 py-0.5 rounded-full border ${ok ? 'tint-ok text-[var(--success)] font-semibold' : 'border-[var(--border)] text-[var(--muted-foreground)]'}">
+              ${ok ? '✓ 看懂了' : '点我打卡'}
+            </span>
+          </div>
+          <div class="text-xs font-semibold text-[var(--primary)]">大白话：${t.alias}</div>
+          <p class="text-xs text-[var(--muted-foreground)] leading-relaxed">${t.desc}</p>
+        `;
+        card.onclick = () => {
+          if (checked.has(idx)) checked.delete(idx);
+          else checked.add(idx);
+          renderLab4();
+        };
+        grid.appendChild(card);
+      });
+    }
+    renderLab4();
+  </script>
+  <script>
+    (function () {
+      var btn = document.getElementById('v-theme-btn');
+      function syncLabel() {
+        var cur = document.documentElement.getAttribute('data-theme') || 'dark';
+        if (btn) btn.textContent = cur === 'dark' ? '☀️ 切换亮色' : '🌙 切换暗色';
+      }
+      syncLabel();
+      if (btn) {
+        btn.addEventListener('click', function () {
+          var cur = document.documentElement.getAttribute('data-theme') || 'dark';
+          var next = cur === 'dark' ? 'light' : 'dark';
+          document.documentElement.setAttribute('data-theme', next);
+          try { localStorage.setItem('qwen4-sm120-theme', next); } catch (e) {}
+          syncLabel();
+          window.dispatchEvent(new Event('themechange'));
+        });
+      }
+    })();
+  </script>
+</body>
+</html>

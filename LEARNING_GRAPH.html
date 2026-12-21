@@ -1,0 +1,1437 @@
+<!DOCTYPE html>
+<html lang="zh-CN" data-theme="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Qwen4 sm_120 活体学习知识网 · Obsidian Graph View</title>
+  <script>
+    (function () {
+      try {
+        var t = localStorage.getItem('qwen4-sm120-theme') || 'dark';
+        document.documentElement.setAttribute('data-theme', t);
+      } catch (e) {
+        document.documentElement.setAttribute('data-theme', 'dark');
+      }
+    })();
+  </script>
+  <style>
+    /* 100% 离线自包含样式：无任何外部 CDN 依赖，Windows 双击即开 */
+    :root, [data-theme="dark"] {
+      --bg: #111318;
+      --surface: #181b22;
+      --surface-2: #1f232d;
+      --border: #2a303e;
+      --border-soft: #232836;
+      --fg: #e7eaf0;
+      --muted: #949db2;
+      --placeholder: #687187;
+      --primary: #8b7cf6;
+      --primary-fg: #ffffff;
+      --info: #38bdf8;
+      --success: #34d399;
+      --warning: #fbbf24;
+      --error: #f87171;
+      --c0: #60a5fa;
+      --c1: #34d399;
+      --c2: #f472b6;
+      --c3: #fbbf24;
+      --c4: #a78bfa;
+      --c5: #fb923c;
+      --shadow: 0 10px 30px rgba(0, 0, 0, 0.35);
+    }
+
+    [data-theme="light"] {
+      --bg: #f4f6fa;
+      --surface: #ffffff;
+      --surface-2: #f0f2f7;
+      --border: #d8dee9;
+      --border-soft: #e6ebf2;
+      --fg: #1b202b;
+      --muted: #5c667a;
+      --placeholder: #8a94a8;
+      --primary: #6d5ce7;
+      --primary-fg: #ffffff;
+      --info: #0284c7;
+      --success: #059669;
+      --warning: #d97706;
+      --error: #dc2626;
+      --c0: #2563eb;
+      --c1: #059669;
+      --c2: #db2777;
+      --c3: #d97706;
+      --c4: #7c3aed;
+      --c5: #ea580c;
+      --shadow: 0 8px 24px rgba(15, 23, 42, 0.08);
+    }
+
+    * { box-sizing: border-box; }
+    html, body {
+      margin: 0;
+      padding: 0;
+      background: var(--bg);
+      color: var(--fg);
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Microsoft YaHei", sans-serif;
+      font-size: 14px;
+      line-height: 1.5;
+      -webkit-font-smoothing: antialiased;
+    }
+
+    a { color: inherit; text-decoration: none; }
+
+    .app {
+      max-width: 1480px;
+      margin: 0 auto;
+      padding: 16px;
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+      min-height: 100vh;
+    }
+
+    .card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 14px;
+      box-shadow: var(--shadow);
+    }
+
+    .header {
+      padding: 14px 18px;
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+    }
+
+    .row-between {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+    }
+
+    .title-group {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 8px;
+    }
+
+    h1 {
+      margin: 0;
+      font-size: 18px;
+      font-weight: 700;
+      letter-spacing: -0.01em;
+    }
+
+    .sub {
+      margin: 4px 0 0;
+      font-size: 12px;
+      color: var(--muted);
+    }
+
+    .pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+      padding: 2px 10px;
+      border-radius: 999px;
+      font-size: 12px;
+      font-weight: 600;
+      border: 1px solid transparent;
+      font-variant-numeric: tabular-nums;
+    }
+    .pill-ok  { background: color-mix(in srgb, var(--success) 15%, transparent); border-color: var(--success); color: var(--success); }
+    .pill-info { background: color-mix(in srgb, var(--info) 15%, transparent); border-color: var(--info); color: var(--info); }
+    .pill-pri { background: color-mix(in srgb, var(--primary) 15%, transparent); border-color: var(--primary); color: var(--primary); }
+    .pill-war { background: color-mix(in srgb, var(--warning) 16%, transparent); border-color: var(--warning); color: var(--warning); }
+    .pill-err { background: color-mix(in srgb, var(--error) 16%, transparent); border-color: var(--error); color: var(--error); }
+    .pill-mut { background: var(--surface-2); border-color: var(--border); color: var(--muted); }
+
+    .btn-row {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 6px;
+    }
+
+    button, select, input {
+      font: inherit;
+      font-size: 12px;
+    }
+
+    .btn {
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      padding: 6px 12px;
+      border-radius: 9px;
+      border: 1px solid var(--border);
+      background: var(--surface-2);
+      color: var(--fg);
+      cursor: pointer;
+      font-size: 12px;
+      font-weight: 600;
+      transition: all 140ms ease;
+    }
+    .btn:hover { border-color: var(--primary); }
+    .btn.active {
+      background: var(--primary);
+      border-color: var(--primary);
+      color: var(--primary-fg);
+    }
+    .btn-accent {
+      background: color-mix(in srgb, var(--primary) 16%, var(--surface-2));
+      border-color: color-mix(in srgb, var(--primary) 60%, var(--border));
+      color: var(--primary);
+    }
+    .btn-accent:hover {
+      background: var(--primary);
+      border-color: var(--primary);
+      color: var(--primary-fg);
+    }
+
+    .toolbar {
+      padding-top: 10px;
+      border-top: 1px solid var(--border-soft);
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+    }
+
+    .input, .select {
+      padding: 6px 10px;
+      border-radius: 9px;
+      border: 1px solid var(--border);
+      background: var(--surface-2);
+      color: var(--fg);
+      outline: none;
+    }
+    .input { width: 250px; max-width: 100%; }
+    .input::placeholder { color: var(--placeholder); }
+    .input:focus, .select:focus { border-color: var(--primary); }
+
+    .legend {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 12px;
+      font-size: 12px;
+      color: var(--muted);
+    }
+    .legend-item { display: inline-flex; align-items: center; gap: 6px; }
+    .dot { width: 10px; height: 10px; border-radius: 50%; display: inline-block; }
+
+    .main-grid {
+      display: grid;
+      grid-template-columns: minmax(0, 1fr) 390px;
+      gap: 12px;
+      flex: 1;
+      align-items: stretch;
+    }
+    @media (max-width: 1020px) {
+      .main-grid { grid-template-columns: 1fr; }
+    }
+
+    .canvas-card {
+      position: relative;
+      overflow: hidden;
+      min-height: 600px;
+      display: flex;
+      flex-direction: column;
+    }
+    #canvas-wrap {
+      position: relative;
+      flex: 1;
+      min-height: 600px;
+      width: 100%;
+    }
+    canvas {
+      display: block;
+      width: 100%;
+      height: 100%;
+      touch-action: none;
+    }
+    .canvas-hint {
+      position: absolute;
+      left: 12px;
+      bottom: 12px;
+      padding: 5px 10px;
+      border-radius: 8px;
+      font-size: 12px;
+      color: var(--muted);
+      background: color-mix(in srgb, var(--surface) 88%, transparent);
+      border: 1px solid var(--border-soft);
+      pointer-events: none;
+      backdrop-filter: blur(6px);
+    }
+
+    .inspector {
+      padding: 16px;
+      display: flex;
+      flex-direction: column;
+      gap: 13px;
+    }
+    .insp-head {
+      display: flex;
+      align-items: flex-start;
+      justify-content: space-between;
+      gap: 8px;
+      padding-bottom: 11px;
+      border-bottom: 1px solid var(--border-soft);
+    }
+    .insp-group { font-size: 12px; color: var(--muted); font-weight: 500; }
+    .insp-title { margin: 3px 0 0; font-size: 16px; font-weight: 700; line-height: 1.35; }
+    .sec-title { font-size: 12px; font-weight: 700; color: var(--muted); margin-bottom: 6px; }
+    .desc { margin: 0; font-size: 13px; line-height: 1.65; }
+
+    .evidence {
+      padding: 10px 12px;
+      border-radius: 10px;
+      border: 1px solid var(--border);
+      background: var(--surface-2);
+      font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+      font-size: 12px;
+      line-height: 1.6;
+      white-space: pre-wrap;
+      word-break: break-word;
+    }
+    .evidence.ok   { background: color-mix(in srgb, var(--success) 10%, var(--surface-2)); border-color: color-mix(in srgb, var(--success) 55%, var(--border)); }
+    .evidence.info { background: color-mix(in srgb, var(--info) 11%, var(--surface-2)); border-color: color-mix(in srgb, var(--info) 55%, var(--border)); }
+    .evidence.pri  { background: color-mix(in srgb, var(--primary) 10%, var(--surface-2)); border-color: color-mix(in srgb, var(--primary) 55%, var(--border)); }
+    .evidence.war { background: color-mix(in srgb, var(--warning) 12%, var(--surface-2)); border-color: color-mix(in srgb, var(--warning) 55%, var(--border)); }
+    .evidence.err { background: color-mix(in srgb, var(--error) 12%, var(--surface-2)); border-color: color-mix(in srgb, var(--error) 55%, var(--border)); }
+
+    .visuals-wrap {
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+    }
+    .visual-link {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      padding: 8px 11px;
+      border-radius: 10px;
+      border: 1px solid color-mix(in srgb, var(--primary) 45%, var(--border));
+      background: color-mix(in srgb, var(--primary) 10%, var(--surface-2));
+      color: var(--fg);
+      font-size: 12px;
+      font-weight: 600;
+      transition: all 140ms ease;
+    }
+    .visual-link:hover {
+      border-color: var(--primary);
+      background: color-mix(in srgb, var(--primary) 20%, var(--surface-2));
+      transform: translateY(-1px);
+    }
+    .visual-link-go {
+      color: var(--primary);
+      font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+      font-size: 11px;
+      white-space: nowrap;
+    }
+    .hidden { display: none !important; }
+
+    .links-wrap {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 6px;
+    }
+    .link-chip {
+      padding: 4px 9px;
+      border-radius: 8px;
+      border: 1px solid var(--border);
+      background: var(--surface-2);
+      color: var(--fg);
+      font-size: 12px;
+      cursor: pointer;
+      transition: all 140ms ease;
+    }
+    .link-chip:hover { border-color: var(--primary); transform: translateY(-1px); }
+    .link-chip.done       { border-color: color-mix(in srgb, var(--success) 60%, var(--border)); color: var(--success); }
+    .link-chip.tested     { border-color: color-mix(in srgb, var(--info) 65%, var(--border)); color: var(--info); }
+    .link-chip.active     { border-color: color-mix(in srgb, var(--primary) 70%, var(--border)); color: var(--primary); }
+    .link-chip.insight  { border-color: color-mix(in srgb, var(--warning) 65%, var(--border)); color: var(--warning); }
+    .link-chip.question { border-color: color-mix(in srgb, var(--error) 70%, var(--border)); color: var(--error); }
+
+    .divider { border-top: 1px solid var(--border-soft); padding-top: 11px; }
+
+    .progress-track {
+      height: 8px;
+      border-radius: 999px;
+      background: var(--surface-2);
+      overflow: hidden;
+      margin-top: 6px;
+    }
+    .progress-fill {
+      height: 100%;
+      border-radius: 999px;
+      background: var(--success);
+      transition: width 350ms ease;
+    }
+    .progress-fill-info {
+      height: 100%;
+      border-radius: 999px;
+      background: var(--info);
+      transition: width 350ms ease;
+    }
+
+    .footer-meta {
+      font-size: 12px;
+      color: var(--muted);
+      display: flex;
+      justify-content: space-between;
+      flex-wrap: wrap;
+      gap: 6px;
+    }
+  </style>
+</head>
+<body>
+  <div class="app">
+    <header class="card header">
+      <div class="row-between">
+        <div>
+          <div class="title-group">
+            <h1>🕸️ Qwen4 sm_120 活体学习知识网</h1>
+            <span id="stat-pill" class="pill pill-ok"></span>
+            <span id="ready-pill" class="pill pill-info"></span>
+            <span id="q-pill" class="pill pill-err"></span>
+          </div>
+          <p class="sub">
+            离线双击即开 · 与 <code>LEARNING_TREE.md</code> 严格诚实同步 · 绿色为你亲手学懂通关，青色为全套核已在 RTX 5060 Ti 真卡实测全绿 PASS（31 / 31 节点 0 spill，等你起床逐关消化！）。
+          </p>
+        </div>
+        <div class="btn-row">
+          <a class="btn btn-accent" href="./docs/visuals/index.html">📚 互动图解库 (26)</a>
+          <button id="mode-force" class="btn" type="button">🌌 节点网（力导向）</button>
+          <button id="mode-tree" class="btn" type="button">🌳 技能树（分层）</button>
+          <button id="btn-reset" class="btn" type="button">重置视角</button>
+          <button id="btn-theme" class="btn" type="button">☀️ 切换亮色</button>
+        </div>
+      </div>
+
+      <div class="toolbar">
+        <div class="btn-row">
+          <input id="search-input" class="input" type="text" placeholder="搜节点/概念（如 PD、Roofline、NVFP4、Repack）…" />
+          <select id="filter-group" class="select">
+            <option value="all">全部节点（6 大分支 31 关 + 10 项顿悟 + 1 疑问）</option>
+            <option value="tested">🔬 已真卡实测 PASS·待起床学习 (23)</option>
+            <option value="0">0. 硬件天花板 &amp; 裁判底座</option>
+            <option value="1">1. 带宽墙：Decode GEMV</option>
+            <option value="2">2. 算力墙：Prefill GEMM</option>
+            <option value="3">3. Qwen4 序列：GDN + QSA</option>
+            <option value="4">4. 算子融合 &amp; CUDA Graph / PDL</option>
+            <option value="5">5. 16 GB 40 层整机实战</option>
+            <option value="insight">💡 自主与深挖顿悟节点 (10)</option>
+            <option value="question">? 待消化疑问池 (1)</option>
+          </select>
+        </div>
+
+        <div class="legend">
+          <span class="legend-item"><span class="dot" style="background:var(--success)"></span>[✓] 已学懂通关</span>
+          <span class="legend-item"><span class="dot" style="background:var(--primary)"></span>[●] 正在攻关</span>
+          <span class="legend-item"><span class="dot" style="border:2px solid var(--info);background:color-mix(in srgb,var(--info) 35%,transparent)"></span>[🔬] 已真卡实测 PASS（待起床学习）</span>
+          <span class="legend-item"><span class="dot" style="background:var(--warning)"></span>[💡] 自主/深挖顿悟</span>
+          <span class="legend-item"><span class="dot" style="background:var(--error)"></span>[?] 待消化疑问</span>
+          <span class="legend-item"><span class="dot" style="border:2px solid var(--muted)"></span>[ ] 待解锁</span>
+        </div>
+      </div>
+    </header>
+
+    <main class="main-grid">
+      <section class="card canvas-card">
+        <div id="canvas-wrap">
+          <canvas id="graph-canvas"></canvas>
+          <div class="canvas-hint">拖拽节点拉扯弹簧 · 拖空白平移 · 滚轮缩放 · 悬停高亮关联网</div>
+        </div>
+      </section>
+
+      <aside class="card inspector">
+        <div class="insp-head">
+          <div>
+            <div id="d-group" class="insp-group"></div>
+            <h2 id="d-title" class="insp-title"></h2>
+          </div>
+          <span id="d-status" class="pill"></span>
+        </div>
+
+        <div>
+          <div class="sec-title">📖 大白话核心要点</div>
+          <p id="d-desc" class="desc"></p>
+        </div>
+
+        <div>
+          <div class="sec-title">📊 本机 RTX 5060 Ti 实测证物 / 目标靶子</div>
+          <div id="d-evidence" class="evidence"></div>
+        </div>
+
+        <div id="d-visuals-sec" class="divider hidden">
+          <div class="sec-title">🎬 配套离线互动图解（点击打开把玩）</div>
+          <div id="d-visuals" class="visuals-wrap"></div>
+        </div>
+
+        <div class="divider">
+          <div class="sec-title">🔗 关联知识节点（点击跳转聚焦）</div>
+          <div id="d-links" class="links-wrap"></div>
+        </div>
+
+        <div class="divider">
+          <div class="row-between" style="font-size:12px;">
+            <span style="color:var(--muted);font-weight:600;">已学懂通关进度（绝不替你虚标）</span>
+            <span id="progress-txt" style="font-family:monospace;font-weight:700;color:var(--success);"></span>
+          </div>
+          <div class="progress-track">
+            <div id="progress-bar" class="progress-fill"></div>
+          </div>
+          <div class="row-between" style="font-size:12px;margin-top:8px;">
+            <span style="color:var(--muted);font-weight:600;">🔬 真卡实测全绿（31/31 全员 0 spill）</span>
+            <span id="ready-txt" style="font-family:monospace;font-weight:700;color:var(--info);"></span>
+          </div>
+          <div class="progress-track">
+            <div id="ready-bar" class="progress-fill-info"></div>
+          </div>
+        </div>
+
+        <div class="divider footer-meta">
+          <span>最后同步：<strong id="last-updated">2026-12-15</strong></span>
+          <span>RTX 5060 Ti 16 GB · sm_120a</span>
+        </div>
+      </aside>
+    </main>
+  </div>
+
+  <script>
+    // =========================================================================
+    // 知识图谱唯一数据源（与 LEARNING_TREE.md 及 26 个离线互动图解 100% 同步）
+    // status: 'done' [✓] | 'active' [●] | 'tested' [🔬] | 'insight' [💡] | 'question' [?] | 'todo' [ ]
+    // =========================================================================
+    const LAST_UPDATED = '2026-12-18 · 阶段 0+1 全部 8 关已学懂通关（1.6 NVFP4 Repack & Q_REPACK 已消化清零）· 全栈 31 / 31 节点真卡 0 spill PASS';
+
+    const GROUP_NAMES = {
+      '0': '0. 硬件天花板 & 裁判底座',
+      '1': '1. 带宽墙主干：Decode GEMV',
+      '2': '2. 算力墙主干：Prefill GEMM',
+      '3': '3. Qwen4 序列核心：GDN + QSA',
+      '4': '4. 算子融合 & 图级执行',
+      '5': '5. 16 GB 40 层整机收口',
+      'insight': '💡 自主悟出 & 深度追问的系统级洞察'
+    };
+
+    const NODES = [
+      // ==================== 分支 0：硬件基线与裁判 ====================
+      {
+        id: '0.1', label: '0.1 5060 Ti 硬件天花板', group: '0', status: 'done', col: 0.0, row: 1.7,
+        desc: '摸清自己显卡的真实物理家底：36 个独立车间（SM）、32 MiB 小桌面（L2）、16 GB 大仓库（GDDR7），以及消费卡 sm_120 不支持 tcgen05/wgmma、必须走 mma.sync + TMA 的硬边界。',
+        evidence: 'D2D 搬运极限: 382.94 GB/s (理论 448)\nBF16: 48.97 TF | 2×FP8(QuACK): 168.84 TF | NVFP4: 352.75 TF',
+        visuals: [
+          { title: '01 · 第 1 课 4 标签游乐场：36 车间快递大工厂', href: './docs/visuals/01_lesson1_playground.html' },
+          { title: '13 · 5060 Ti 128 FLOP/B 屋顶线拐点', href: './docs/visuals/13_naive_gemm_roofline.html' }
+        ]
+      },
+      {
+        id: '0.2', label: '0.2 铁面裁判与 0 Spill', group: '0', status: 'done', col: 1.1, row: 1.7,
+        desc: '读懂编译器体检单 ptxas -v（随身口袋寄存器不溢回慢显存）、为什么必须赛前清桌面（防止 8 MiB 权重躺 L2 测出 760 GB/s 假象），以及用 CUDA Graph 消灭 WDDM 60µs 抖动。',
+        evidence: 'v0 ptxas: 36 regs / 0 B stack / 0 spill (PASS)\ncuBLASLt 热L2 760.34 GB/s(假) → 冷L2 341.67 GB/s(真)\n512×2048 p95 抖动: 334.59 µs → 194.62 µs (CUDA Graph)',
+        visuals: [
+          { title: '04 · 随身口袋与 ptxas -v / 0 Spill 滑块实验', href: './docs/visuals/04_ptxas_register_spill.html' },
+          { title: '01 · 第 1 课游乐场（冷/热 L2 小桌面实验）', href: './docs/visuals/01_lesson1_playground.html' },
+          { title: '03 · 吐 1 字 GEMV vs 读 512 字 GEMM 账本', href: './docs/visuals/03_gemv_vs_gemm.html' }
+        ]
+      },
+
+      // ==================== 自主与深挖洞察节点（9 项） ====================
+      {
+        id: 'L2PROTO', label: '💡 清刷尾拖 vs 128 MiB 轮换', group: 'insight', status: 'insight', col: 1.2, row: -0.85,
+        desc: '【裁判方法论顿悟】在 2048×512 NVFP4 这种仅 0.56 MiB、跑完只要 2.7 µs 的极短小核上，传统的 96 MiB RMW 清刷会在测试核启动瞬间遗留 ~3 µs 脏 L2 写回尾拖（测出虚慢的 5.7 µs 假象）！改用 128 MiB（4× 32 MiB L2）多槽权重数组循环轮换，自然冷启动零脏行，才测出反超 QuACK 的真实 2.70 µs！',
+        evidence: '2048×512 NVFP4 (0.56 MiB) 裁判对比：\n96 MiB RMW 清刷（脏行写回尾拖）：~5.7 µs (失真!)\n128 MiB (4× L2) 多槽轮换：真实 2.70 µs (超 QuACK 2.79 µs!)',
+        visuals: [
+          { title: '21 · 第 1 关压轴 v5 战报：128 MiB 轮换测出 2.70 µs', href: './docs/visuals/21_v5_lowbit_finale_bench.html' }
+        ]
+      },
+      {
+        id: 'PD', label: '💡 PD 分离第一性原理', group: 'insight', status: 'insight', col: 1.55, row: 2.55,
+        desc: '【自主顿悟】Prefill（一次读几百字 = GEMM）卡在算力墙；Decode（逐字吐 = GEMV）卡在显存搬运墙。混在同一张卡上 P 会把 D 卡成 PPT，拆成 P/D 独立节点各自匹配算力卡与带宽卡，这正是工业界 PD 分离的核心原因！',
+        evidence: '2048×2048 账本：\nGEMV(1字): 搬货 21.9 µs vs 算数 0.17 µs (搬货慢 128×)\nGEMM(512字): 搬货 21.9 µs vs 算数 88.0 µs (算力反超 4×)',
+        visuals: [
+          { title: '03 · 吐 1 字 GEMV vs 读 512 字 GEMM → PD 分离', href: './docs/visuals/03_gemv_vs_gemm.html' }
+        ]
+      },
+      {
+        id: 'MOE_INSIGHT', label: '💡 35B-A3B 稀疏 MoE 密码', group: 'insight', status: 'insight', col: 2.7, row: -0.85,
+        desc: '【追问顿悟】把 8192 全科大脑拆成 256 位×512 宽专科专家：总脑容量暴涨 16×（131,072 = 35B），但每个字只唤醒 8+1 位专家干活（A3B = 3B），所以既聪明又能在 16 GB 5060 Ti 上飙出高吐字速度！同时理清主投影(2048²)、Gate/Up(512×2048)、Down(2048×512)。',
+        evidence: '总容量: 256×512 = 131,072 (16× 稠密8192 → 35B)\n单字活跃: (8+1)×512 = 4,608 (仅动用 ~3B 搬运量！)',
+        visuals: [
+          { title: '06 · 1 层 Qwen4 主投影 / MoE Gate&Up / Down 流水线', href: './docs/visuals/06_qwen4_layer_shapes.html' }
+        ]
+      },
+      {
+        id: 'LDG128', label: '💡 128-bit 硬件满口径', group: 'insight', status: 'insight', col: 4.0, row: -0.85,
+        desc: '【硬件深挖】普通线程级加载指令 LDG 在硬件电路上封顶 128-bit（16 字节），没有 256-bit 指令（强塞会拆成两条并暴涨寄存器引发 spill）。同一把 128-bit 满口径铲子：装 BF16 是 8 颗、装 FP8 是 16 颗、装 NVFP4 直接 32 颗！真要整块搬砖要请第 2 关专职引擎 TMA。',
+        evidence: 'LDG.E.128 = 16 B (4×32b regs) 线程级硬件封顶\nBF16: 8颗/铲 | FP8: 16颗/铲 | NVFP4: 32颗/铲\nv2 SASS 实锤：动态加载指令 128→16 条 (精准 ↓8.0×)',
+        visuals: [
+          { title: '09 · 硬件三连问：① 为啥偏偏是 128-bit (8 颗)?', href: './docs/visuals/09_three_hw_mysteries.html' },
+          { title: '14 · 低比特压缩：1 铲子 8→16→32 颗', href: './docs/visuals/14_lowbit_bf16_fp8_nvfp4.html' }
+        ]
+      },
+      {
+        id: 'XBAR', label: '💡 SM 交叉开关 & 栅栏罚站', group: 'insight', status: 'insight', col: 5.2, row: -0.85,
+        desc: '【硬件深挖】SM 内部 32 个线程间直接焊了硬件交叉开关总机（Shuffle Unit），__shfl_xor_sync 单拍直连口袋、零 SMEM；反观 __syncthreads() 是全工队（8 个 Warp）集体栅栏，只要 1 个 Warp 碰上显存堵车，其余 7 个快小队全得在栅栏前原地罚站！',
+        evidence: 'v3 砸黑板 SASS 实锤：\nBAR.SYNC 6→0 | STS+LDS 17→0 | SHFL.BFLY 0→5\nWarm L2 2048×512: 2.33→2.06 µs (+13.4%, 1022 GB/s)',
+        visuals: [
+          { title: '09 · 硬件三连问：② SM 交叉开关 & ③ 栅栏等最慢', href: './docs/visuals/09_three_hw_mysteries.html' },
+          { title: '07 · 抄黑板全班刹车 vs Warp Shuffle 口袋直连', href: './docs/visuals/07_warp_shuffle_vs_smem.html' }
+        ]
+      },
+      {
+        id: 'SBLK', label: '💡 零门票小工队 SmallBlk', group: 'insight', status: 'insight', col: 6.4, row: -0.85,
+        desc: '【实战选型顿悟】512×2048 用 W=8 打包只有 64 个大工队分给 36 个车间，导致 28 个车间干 2 轮、8 个车间只干 1 轮（2:1 尾波不均）。硬切 Split-K 要倒贴 ~1–2 µs 合账门票；不切 K，光把打包拆瘦成 W=2（256 个小工队），36 车间负载直接从 2:1 抹平到 8:7 且 0 合账门票！',
+        evidence: '512×2048 (36 SMs)：\nW=8 (64块): 负载 2:1 (差100%) → 10.18 µs\nW=2 SmallBlk (256块): 负载 8:7 (0门票) → 9.79 µs / 214.7 GB/s (121.6% cuB!)',
+        visuals: [
+          { title: '17 · 零门票小工队 SmallBlk(W=2) 36 车间负载柱状图', href: './docs/visuals/17_smallblk_zero_ticket.html' },
+          { title: '16 · 第 5 课 v4 真卡实测曲线（选型三定律）', href: './docs/visuals/16_v4_real_5060ti_curves.html' }
+        ]
+      },
+      {
+        id: 'QUANT', label: '💡 量化密码 W4A16 & NVFP4', group: 'insight', status: 'insight', col: 7.8, row: -0.85,
+        desc: '【核心概念顿悟】W=权重（Weight），A=激活输入（Activation）。Decode 吐字卡搬运，用 W4A16 压扁几 GB 权重省搬运、保留 16-bit 输入保精度；Prefill 卡算力，用 W4A4 两边全压 4-bit 直喂 Tensor Core 飙 352 TF！NVFP4 = E2M1（1 符号+2 指数+1 尾数）+ 每 16 数配 1 个 FP8 局部放大镜 = 有效 4.5 bit。',
+        evidence: 'NVFP4 E2M1 码表：±{0, 0.5, 1, 1.5, 2, 3, 4, 6} × FP8(E4M3)放大镜\n有效位宽: 4 + 8/16 = 4.5 bit (比 BF16 瘦身 3.56×!)\nDecode W4A16: 399.4 GB/s (3.66× BF16) | Prefill W4A4: 352.75 TF',
+        visuals: [
+          { title: '15 · 动手拨 4 个二进制开关拼 NVFP4 + W4A16 vs W4A4', href: './docs/visuals/15_nvfp4_bit_decoder.html' },
+          { title: '14 · 低比特压缩：1 铲子 8→16→32 颗 & 白嫖解压', href: './docs/visuals/14_lowbit_bf16_fp8_nvfp4.html' }
+        ]
+      },
+      {
+        id: 'ROOFLINE', label: '💡 5060 Ti 128 FLOP/B 拐点', group: 'insight', status: 'insight', col: 2.4, row: 4.15,
+        desc: '【算力墙第一课】用本卡算力除以实测带宽就是屋顶线（Roofline）生死拐点：48.97 TF ÷ 382.94 GB/s ≈ 128 次乘加/字节。每搬 1 字节数据如果算不满 128 次，算力引擎就在干等搬货！无复用的 Naive GEMM 强度仅 0.5 FLOP/B，哪怕批量再大也会死卡在 0.19~1 TF！',
+        evidence: '5060 Ti BF16 拐点: 48.97 TF ÷ 382.94 GB/s ≈ 128 FLOP/B\nNaive GEMM (0.5 FLOP/B) → 理论封顶仅 0.19 TF\n避坑实证：garlic-inference 标量 FMA 在 M=64 塌成 0.985 TF',
+        visuals: [
+          { title: '13 · 2.1 孤狼 GEMM 为什么卡搬运墙 & 128 FLOP/B 拐点', href: './docs/visuals/13_naive_gemm_roofline.html' }
+        ]
+      },
+      {
+        id: 'SPACETIME', label: '💡 矩阵乘法时空翻转', group: 'insight', status: 'insight', col: 3.8, row: 4.15,
+        desc: '【高阶直觉顿悟】学校手算是“1 人看全程（A 横行 × B 竖列）”；GPU 并行是“定格第 k 拍，全班同时算外积（A 竖列 × B 横行）”！总乘加次数永远是 2N³ 一字不变，真正省下来的是重复去慢显存搬运的次数（搬 N 遍骤降至 N/B 遍）；同时一针见血揭示为何同拍竖读 A 会撞 Bank 抽屉！',
+        evidence: '总算力账本：学校视角 vs GPU 外积 = 严格同为 2N³ 次乘加\n显存搬运账本：无复用搬 N 遍 → 分块 Tiling 骤降至 N/B 遍\n关键桥梁：第 k 拍竖读 A 触发 Bank Conflict → 直接引出 2.4 Swizzle!',
+        visuals: [
+          { title: '20 · 矩阵乘法时空翻转：学校单人视角 vs GPU 第 k 拍', href: './docs/visuals/20_matmul_spacetime_flip.html' }
+        ]
+      },
+
+      // ==================== 分支 1：带宽墙 GEMV ====================
+      {
+        id: '1.1', label: '1.1 v0 Naive GEMV', group: '1', status: 'done', col: 2.0, row: 0.25,
+        desc: '1 个工人孤零零竖着算 1 行：引发两大红灯——① 跨行步长 4096 B 导致快递箱 93.75% 空间白搬（仅 6.25% 利用率，连热 L2 都不变快）；② 仅起 2~8 个工队，36 个车间里 28~34 个摸鱼。',
+        evidence: '2048×2048: 190.88 µs / 43.99 GB/s (11.49% MBU, 慢7.77×)\n512×2048: 190.91 µs / 11.01 GB/s (2.88% MBU, 慢15.91×)\n2048×512:  51.58 µs / 40.75 GB/s (10.64% MBU)',
+        visuals: [
+          { title: '01 · 第 1 课完整 4 标签游乐场', href: './docs/visuals/01_lesson1_playground.html' },
+          { title: '02 · 快递箱拼车：未合并 6.25% vs 合并 100%', href: './docs/visuals/02_coalescing_boxes.html' },
+          { title: '03 · 吐 1 字 GEMV vs 读 512 字 GEMM 账本', href: './docs/visuals/03_gemv_vs_gemm.html' }
+        ]
+      },
+      {
+        id: '1.2', label: '1.2 v1 合并访存 Warp-per-Row', group: '1', status: 'done', col: 3.0, row: 0.25,
+        desc: '只改 1 个变量：把 1 人竖着算 1 行改成 1 队 32 人横着拼车合算 1 行 → 32B 快递箱利用率从 6.25% 拉到 100%，36 个车间全员唤醒，一步暴涨 5×~15.5× 直追官方 cuBLASLt 92%~99.8%！',
+        evidence: '2048×2048: 190.88→26.62 µs | 43.99→315.38 GB/s (7.17×, 92.2% cuBLAS)\n512×2048:  190.50→12.29 µs | 11.04→171.08 GB/s (15.50×, 97.9% cuBLAS)\n2048×512:   51.23→10.18 µs | 41.03→206.59 GB/s (5.03×, 99.8% cuBLAS)\nptxas: 39 regs / 1024 B smem / 1 barrier / 0 spill (PASS)',
+        visuals: [
+          { title: '05 · 第 2 课 v1 实测战报：暴涨 5×~15.5×', href: './docs/visuals/05_v1_coalesced_bench.html' },
+          { title: '02 · 快递箱拼车模拟器（6.25% → 100%）', href: './docs/visuals/02_coalescing_boxes.html' },
+          { title: '06 · Qwen4 一层形状与 MoE 流水线', href: './docs/visuals/06_qwen4_layer_shapes.html' }
+        ]
+      },
+      {
+        id: '1.3', label: '1.3 v2 128-bit 向量化', group: '1', status: 'done', col: 4.0, row: 0.25,
+        desc: '【首次反超官方 cuBLASLt！】单变量换成 uint4 128-bit 硬件满口径加载（LDG.E.128 一把抓 8 个 BF16），动态访存指令精准砍 8×，寄存器依然保持 39 regs 零增长！同步吃透 128-bit 硬件口径、SM 交叉开关与栅栏罚站机制。',
+        evidence: '🏆 512×2048: 12.22→10.18 µs | 171.98→206.59 GB/s (1.20×, 107.7% 反超 cuBLAS!)\n2048×2048:  26.59→24.59 µs | 315.76→341.44 GB/s (89.2% MBU, 99.7% cuBLAS!)\n2048×512:   10.22→10.21 µs | 205.94 GB/s (100.3% cuBLAS，暴露 6×BAR.SYNC 尾开销!)\nptxas: 39 regs / 1024 B smem / 1 barrier / 0 spill (PASS)',
+        visuals: [
+          { title: '08 · 第 3 课 v2 实测战报：首次 107.7% 反超 cuBLASLt', href: './docs/visuals/08_v2_vec128_bench.html' },
+          { title: '09 · 硬件三连问：128-bit 口径 / 交叉开关 / 栅栏罚站', href: './docs/visuals/09_three_hw_mysteries.html' }
+        ]
+      },
+      {
+        id: '1.4', label: '1.4 v3 Warp Shuffle 规约', group: '1', status: 'done', col: 5.0, row: 0.25,
+        desc: '【全三形状追平/反超 cuBLASLt！】单变量彻底砸掉 1024 B 黑板与 6 次全班 BAR.SYNC，换成 5 条 SHFL.BFLY 交叉开关求和！热 L2 短 K 实测猛涨 +13.4%，并用排除法精准锁定冷 L2 剩余 4.4 µs 缺口给 v4！',
+        evidence: 'ptxas: 40 regs / 0 B smem (1024→0) / 0 barriers (1→0) / 0 spill\nSASS: BAR.SYNC 6→0 | STS+LDS 17→0 | SHFL.BFLY 0→5\nCold Graph: 2048² 341.7(100.1% cuB) | 512×2048 213.3(121.4%!) | 2048×512 212.6(102.9%!)\nWarm Graph: 2048×512 2.33→2.06 µs (+13.4%, 1022 GB/s!)',
+        visuals: [
+          { title: '12 · 第 4 课 v3 战报：SMEM/BAR 归零 + 冷热排除法', href: './docs/visuals/12_v3_shuffle_bench.html' },
+          { title: '07 · 抄黑板全班刹车 vs Warp Shuffle 口袋直连', href: './docs/visuals/07_warp_shuffle_vs_smem.html' },
+          { title: '09 · 硬件三连问：SM 交叉开关 & 栅栏等最慢', href: './docs/visuals/09_three_hw_mysteries.html' }
+        ]
+      },
+      {
+        id: '1.5', label: '1.5 v4 Split-K & 多行复用', group: '1', status: 'done', col: 6.0, row: 0.25,
+        desc: '【摸到 99.1% 物理天花板！】真卡实测确立选型三定律：① 饿死 SM (128×8192) 用 Split-K 狂涨 +45%；② 刚喂满用零门票 SmallBlk(W=2) 反杀 cuBLAS 121.6%；③ 超大 N (8192×2048) 用 R=4 飙至 379.5 GB/s (99.1% D2D 天花板！)。',
+        evidence: '128×8192 Split-K: 14.90→10.27 µs (+45%, 119% cuBLAS)\n512×2048 SmallBlk(W=2): 9.79 µs / 214.7 GB/s (121.6% cuBLAS!)\n2048×512 S=16 惨案: 10.14→22.56 µs (0.45×, 仅4/32干活!)\n8192×2048 R=4: 88.48 µs / 379.5 GB/s (99.1% 物理天花板!)\nptxas: 全 8 核 40–42 regs / 0 B smem / 0 barriers / 0 spill (PASS)',
+        visuals: [
+          { title: '16 · 第 5 课 v4 真卡实测曲线（99.1% 天花板）', href: './docs/visuals/16_v4_real_5060ti_curves.html' },
+          { title: '17 · 零门票小工队 SmallBlk(W=2) 36 车间柱状图', href: './docs/visuals/17_smallblk_zero_ticket.html' },
+          { title: '10 · 1.5 预习：Split-K 切段 & 多行复用概念', href: './docs/visuals/10_splitk_and_multirow_concept.html' },
+          { title: '11 · Split-K 甜点曲线 & 左手攥 1 次 x 连炒 4 口锅', href: './docs/visuals/11_splitk_curve_and_4pots.html' }
+        ]
+      },
+      {
+        id: '1.6', label: '1.6 v5 低比特反量化 W4A16', group: '1', status: 'done', col: 7.0, row: 0.25,
+        desc: '【第 1 关压轴通关 · 正面反超 QuACK！】吃透 Blackwell 原生硬件解码 F2FP.F16.E2M1 与 Tile-4×256 零填充融合重排（加载指令 6→3 减半、0.000000 严格无损）：2048×512 实测 2.70 µs 反超 QuACK (2.79 µs)，8192×2048 榨出 399.4 GB/s (3.66× BF16)，带宽墙主干 1.1–1.6 全线点绿！',
+        evidence: '🏆 2048×512: 2.70 µs (220.8 GB/s) 超越 QuACK 2.79 µs! (比未重排 +27.6%)\n🚀 2048×2048: FP8 11.14 µs (98.7% D2D) | NVFP4 6.83 µs (90.6% D2D, 3.19× cuBLAS!)\n🔥 8192×2048: NVFP4 23.68 µs / 399.4 GB/s (3.66× cuBLAS, 等效 1418 GB/s!)\nptxas: 40–43 regs / 0 spill | SASS: 原生 F2FP.F16.E2M1.UNPACK_B',
+        visuals: [
+          { title: '21 · 第 1 关压轴 v5 战报：2.70 µs 超 QuACK / 399.4 GB/s', href: './docs/visuals/21_v5_lowbit_finale_bench.html' },
+          { title: '22 · Weight Repack 散装 6 趟 vs 融合礼盒 3 趟', href: './docs/visuals/22_weight_repack_6to3.html' },
+          { title: '14 · 低比特压缩：1 铲子 8→16→32 颗 & 白嫖解压', href: './docs/visuals/14_lowbit_bf16_fp8_nvfp4.html' },
+          { title: '15 · 动手拨 4 个二进制开关拼 NVFP4 & W4A16', href: './docs/visuals/15_nvfp4_bit_decoder.html' }
+        ]
+      },
+      {
+        id: 'Q_REPACK', label: '💡 Weight Repack 6→3 (已吃透)', group: 'insight', status: 'insight', col: 8.35, row: 0.25,
+        desc: '【已消化顿悟 · 疑问清零】v5b 散装 NVFP4 每算 32 颗 4-bit 权重需要跑 6 趟（1 趟权重 + 4 趟跨步拿 x + 1 趟捡 2B 碎放大镜）；v5c 离线把 4 行×256 列拼成 576B 零填充融合礼盒（512B 权重 + 64B 放大镜），32 线程同拍合并读完并 4 行复用同一份 x，直接把访存砍半为 3 趟且 0.000000 严格无损！',
+        evidence: 'v5b 散装 (6 LDG): 2048×512 3.44 µs (输给 QuACK 2.79 µs)\nv5c Tile-4×256 礼盒 (3 LDG): 2048×512 2.70 µs (+27.6% 反超 QuACK!)\n精度验证：v5c vs v5b max_abs = 0.000000 (严格无损重排，疑问已清零)',
+        visuals: [
+          { title: '22 · 1.6 Weight Repack：散装 6 趟 vs 融合礼盒 3 趟', href: './docs/visuals/22_weight_repack_6to3.html' }
+        ]
+      },
+
+      // ==================== 分支 2：算力墙 GEMM ====================
+      {
+        id: '2.1', label: '2.1 v0 Naive GEMM', group: '2', status: 'tested', col: 2.1, row: 3.15,
+        desc: '【🔬 已真卡实测 PASS · 待学习】大矩阵乘法起步：不复用数据时算术强度仅 0.5 FLOP/B，本卡 5060 Ti 实测死卡在 0.34–0.35 TF（不到 BF16 天花板 1%），完美印证 128 FLOP/B 屋顶线拐点！',
+        evidence: '【🔬 RTX 5060 Ti 实测 PASS】ptxas: 37 regs / 0 B SMEM / 0 B stack / 0 spill\n512×2048²: 0.35 TF | 2048³: 0.34 TF | 4096³: 0.34 TF\n边界 137×263×144 & 73×131×99 vs FP64 cos≥0.9999958 PASS',
+        visuals: [
+          { title: '23 · 第 2 关：算力墙 Tensor Core GEMM 演进图解（2.1~2.8）', href: './docs/visuals/23_stage2_gemm_pipeline.html' },
+          { title: '13 · 2.1 孤狼 GEMM 为什么卡搬运墙 & Roofline 拐点', href: './docs/visuals/13_naive_gemm_roofline.html' },
+          { title: '20 · 矩阵乘法时空翻转：学校单人视角 vs GPU 第 k 拍', href: './docs/visuals/20_matmul_spacetime_flip.html' }
+        ]
+      },
+      {
+        id: '2.2', label: '2.2 v1 SMEM Tiling', group: '2', status: 'tested', col: 3.1, row: 3.15,
+        desc: '【🔬 已真卡实测 PASS · 待学习】把 32×32 分块搬进 8 KiB 共享黑板复用，大仓库流量猛降 32×，算力翻倍至 0.66–0.71 TF，同时暴露出每做 1 次乘加仍需读 2 次黑板的 SMEM 瓶颈！',
+        evidence: '【🔬 RTX 5060 Ti 实测 PASS】ptxas: 43 regs / 8192 B SMEM / 0 spill\n512×2048²: 0.71 TF (2.0×) | 2048³: 0.68 TF | 4096³: 0.66 TF\n精度：边界与三形状 vs cuBLASLt & FP64 全绿 PASS',
+        visuals: [
+          { title: '23 · 第 2 关：算力墙 Tensor Core GEMM 演进图解（2.1~2.8）', href: './docs/visuals/23_stage2_gemm_pipeline.html' }
+        ]
+      },
+      {
+        id: '2.3', label: '2.3 v2 2D Register Tiling', group: '2', status: 'tested', col: 4.1, row: 3.15,
+        desc: '【🔬 已真卡实测 PASS · 待学习】128×128 CTA + 每线程 8×8 随身口袋外积累加，算力一口气暴涨 18× 飙至 12.4–13.0 TF！且靠 __launch_bounds__(256, 1) 精准卡在 124 regs 严守 0 spill！',
+        evidence: '【🔬 RTX 5060 Ti 实测 PASS】ptxas: 124 regs / 16384 B SMEM / 0 spill\n512×2048²: 12.41 TF | 2048³: 12.94 TF | 4096³: 12.95 TF（较 v1 暴涨 19×！）\n精度：边界与三形状全绿 PASS',
+        visuals: [
+          { title: '23 · 第 2 关：算力墙 Tensor Core GEMM 演进图解（2.1~2.8）', href: './docs/visuals/23_stage2_gemm_pipeline.html' },
+          { title: '04 · 随身口袋与 ptxas -v / 0 Spill 滑块实验', href: './docs/visuals/04_ptxas_register_spill.html' },
+          { title: '20 · 矩阵乘法时空翻转（外积累加直觉）', href: './docs/visuals/20_matmul_spacetime_flip.html' }
+        ]
+      },
+      {
+        id: 'Q_BANK', label: '? 共享内存抽屉柜 & Swizzle', group: '2', status: 'question', col: 5.1, row: 4.15,
+        desc: '【当前待消化疑问】共享内存硬件不是二维 8×8 窗口，而是只有 1 排（真卡 32 个）深抽屉柜！同一秒 1 个抽屉只能伸进 1 只手 → 配套 4 抽屉柜与 8×8 拉丁方阵双视角互动演示！',
+        evidence: '老实按列放: B01,B11,B21,B31 全堆抽屉1 → 4只手抢1柜排队慢4×(真卡32×)\nSwizzle错位放: 4个数散进抽屉0,1,2,3 → 4只手各拉各的1拍全拿完!',
+        visuals: [
+          { title: '19 · 2.4 4 个物理深抽屉柜直觉视图', href: './docs/visuals/19_bank_4_drawers.html' },
+          { title: '18 · 2.4 8×8 Swizzle 拉丁方阵数独视图', href: './docs/visuals/18_swizzle_8x8_matrix.html' }
+        ]
+      },
+      {
+        id: '2.4', label: '2.4 v3 SMEM Swizzle 消冲突', group: '2', status: 'tested', col: 5.1, row: 3.15,
+        desc: '【🔬 已真卡实测 PASS · 待学习】零字节填充、纯位运算 XOR 错位拆光 32-Bank 堵车！本卡 5060 Ti 实测在 127 regs / 0 spill 下冲至 14.81 TF（较 v2 再提 +14.5%，摸到标量 SIMT FMA 极限）！',
+        evidence: '【🔬 RTX 5060 Ti 实测 PASS】ptxas: 127 regs / 16384 B SMEM / 0 spill\n512×2048²: 14.30 TF | 2048³: 14.81 TF (+14.5% vs v2) | 4096³: 14.06 TF\n精度：全形状 vs cuBLASLt & FP64 全绿 PASS',
+        visuals: [
+          { title: '23 · 第 2 关：算力墙 Tensor Core GEMM 演进图解（2.1~2.8）', href: './docs/visuals/23_stage2_gemm_pipeline.html' },
+          { title: '18 · 2.4 8×8 Swizzle 拉丁方阵数独视图', href: './docs/visuals/18_swizzle_8x8_matrix.html' },
+          { title: '19 · 2.4 4 个物理深抽屉柜直觉视图', href: './docs/visuals/19_bank_4_drawers.html' },
+          { title: '20 · 矩阵乘法时空翻转（为何竖读 A 撞抽屉）', href: './docs/visuals/20_matmul_spacetime_flip.html' }
+        ]
+      },
+      {
+        id: '2.5', label: '2.5 v4 cp.async / TMA 双缓冲', group: '2', status: 'tested', col: 6.2, row: 3.15,
+        desc: '【🔬 已真卡实测 PASS · 待学习】3-stage cp.async 异步多级缓冲！本卡跑出极佳反直觉教学证物：在标量 SIMT FMA 下 3-stage 让寄存器涨到 234 反而降并发（14.06→12.44 TF），直到 2.6 点亮 Tensor Core 才彻底释放流水线！',
+        evidence: '【🔬 RTX 5060 Ti 实测 PASS】ptxas: 234 regs / 32768 B SMEM / 0 spill\n512×2048²: 12.85 TF | 2048³: 13.07 TF | 4096³: 12.44 TF\n教学洞察：标量 FMA 下被并发度反噬，为 2.6 Tensor Core 铺平异步搬运底座！',
+        visuals: [
+          { title: '23 · 第 2 关：算力墙 Tensor Core GEMM 演进图解（2.1~2.8）', href: './docs/visuals/23_stage2_gemm_pipeline.html' }
+        ]
+      },
+      {
+        id: '2.6', label: '2.6 v5 PTX mma.sync (BF16)', group: '2', status: 'tested', col: 7.2, row: 3.15,
+        desc: '【🔬 已真卡实测 PASS · 待学习】纯手写 sm_120a PTX mma.sync.m16n8k16 + ldmatrix 点亮 Tensor Core！2048³ 实测 45.78 TF 正面反超 cuBLASLt (101.08%)，4096³ 飙至 49.97 TF (146.6× vs v0)，逐位 0 误差！',
+        evidence: '【🔬 RTX 5060 Ti 实测 PASS】ptxas: 144 regs / 36864 B SMEM / 0 spill\n🏆 2048³: 45.78 TF (375.2 µs, 101.08% 反超 cuBLASLt 45.29 TF!)\n🚀 4096³: 49.97 TF (2750.2 µs, 98.81% cuB / 102.05% HANDOFF 48.97T, 146.6× vs v0)\n512×2048²: 40.16 TF (91.9% cuB) | 全档 max=0.000000, cos=1.0000000 PASS',
+        visuals: [
+          { title: '23 · 第 2 关：算力墙 Tensor Core GEMM 演进图解（2.1~2.8）', href: './docs/visuals/23_stage2_gemm_pipeline.html' }
+        ]
+      },
+      {
+        id: '2.7', label: '2.7 v6 sm_120a 2× FP8', group: '2', status: 'tested', col: 8.3, row: 2.7,
+        desc: '【🔬 已真卡实测 PASS · 待学习】消费级 Blackwell 隐藏大招 kind::mxf8f6f4！纯手写零 cuBLAS 4096³ 实测飙出 166.63 TF——以 161.96% 正面暴打官方 cuBLASLt FP8 (102.88 TF)，直追 QuACK 98.69%！',
+        evidence: '【🔬 RTX 5060 Ti 实测 PASS】ptxas: v6a 142/214r · v6b 164/244r · 全员 0 spill\n🏆 4096³ v6a (2×FP8): 166.63 TF (824.8 µs, 161.96% 暴打 cuBLASLt 102.88 TF!, 98.69% QuACK)\n🚀 4096³ v6b (MXFP8 per-32): 118.21 TF (114.9% cuB) | 2048³ v6a: 139.81 TF (150.0%)\n精度：v6a max=0.000000, cos=1.0 | 边界 137×263×192 vs FP64 cos=0.9999986 PASS',
+        visuals: [
+          { title: '23 · 第 2 关：算力墙 Tensor Core GEMM 演进图解（2.1~2.8）', href: './docs/visuals/23_stage2_gemm_pipeline.html' }
+        ]
+      },
+      {
+        id: '2.8', label: '2.8 v7 原生 NVFP4 W4A4', group: '2', status: 'tested', col: 8.3, row: 3.65,
+        desc: '【🔬 已真卡实测 PASS · 待学习】点亮 Blackwell 王牌 kind::mxf4nvf4.scale_vec::4X.m16n8k64！252 regs 精准卡死 0 spill，4096³ 实测 212.90 TF (206.9% cuBLASLt FP8)，2048³ 167.75 TF 正面反超 QuACK！',
+        evidence: '【🔬 RTX 5060 Ti 实测 PASS】ptxas: 164 / 252 regs / 0 B stack / 0 spill\n🏆 4096³: 212.90 TF (645.6 µs, 206.93% cuBLASLt FP8, cos=0.9999984 PASS)\n🏆 2048³: 167.75 TF（反超 QuACK 2048³ 154.90 TF!）| 512×2048²: 123.36 TF\n精度：137×263×192 vs CPU FP64 cos=0.9999986 (端到端量化保真 cos=0.989715 PASS)',
+        visuals: [
+          { title: '23 · 第 2 关：算力墙 Tensor Core GEMM 演进图解（2.1~2.8）', href: './docs/visuals/23_stage2_gemm_pipeline.html' },
+          { title: '15 · 动手拨 4 位拼 NVFP4 & W4A16 vs W4A4', href: './docs/visuals/15_nvfp4_bit_decoder.html' }
+        ]
+      },
+
+      // ==================== 分支 3：Qwen4 序列核心 ====================
+      {
+        id: '3.1', label: '3.1 GDN Decode 状态融合核', group: '3', status: 'tested', col: 5.3, row: 1.45,
+        desc: '【🔬 已真卡实测 PASS · 待学习】Qwen4 30/40 层核心（Hk=16, Hv=32, D=128）：2 MiB FP32 递推状态一步融合更新，本卡实测 10.24 µs (min 9.09 µs / 412.04 GB/s)——较 v0 加速 3.39×，直接反超 Infernix (11.01 µs)！',
+        evidence: '【🔬 RTX 5060 Ti 实测 PASS】ptxas: 48 regs / 0 B SMEM / 0 spill\n🏆 gdn_decode_fused: 10.24 µs (min 9.09 µs, 412.04 GB/s = 107.6% D2D / 92.0% 理论!)\n对比：naive v0 34.82 µs → 3.39× 加速，反超 Infernix 11.01 µs、逼平 FLA 10.10 µs\n精度：Out cos=0.9999986 | State max=4.41e-8, cos=1.0000000 PASS',
+        visuals: [
+          { title: '24 · 第 3 关：GDN 线性速记本 & QSA 稀疏注意力（3.1–3.5）', href: './docs/visuals/24_stage3_gdn_qsa_visual.html' }
+        ]
+      },
+      {
+        id: '3.2', label: '3.2 GDN 因果短卷积 (W=4)', group: '3', status: 'tested', col: 6.4, row: 1.15,
+        desc: '【🔬 已真卡实测 PASS · 待学习】紧贴 GDN 的 W=4, C=8192 因果短卷积 + SiLU 融合核：Decode 4-slot 环形状态仅 4.13 µs (min 3.81 µs)，Prefill 8K 榨出 372.2 GB/s (97.2% D2D, 11.35 Mtok/s)！',
+        evidence: '【🔬 RTX 5060 Ti 实测 PASS】ptxas: Decode 56 regs / Prefill 79 regs / 0 spill\nDecode 4-slot 环形: 4.13 µs (min 3.81 µs)\nPrefill: T=2048 180.22 µs (372.82 GB/s, 97.4% D2D) | T=8192 721.52 µs (11.35 Mtok/s)\n精度：Prefill(64)+5×DecodeRing max=0.003904, cos=0.9999986 PASS',
+        visuals: [
+          { title: '24 · 第 3 关：GDN 线性速记本 & QSA 稀疏注意力（3.1–3.5）', href: './docs/visuals/24_stage3_gdn_qsa_visual.html' }
+        ]
+      },
+      {
+        id: '3.3', label: '3.3 GDN Prefill Chunkwise', group: '3', status: 'tested', col: 7.6, row: 1.45,
+        desc: '【🔬 已真卡实测 PASS · 待学习】Chunk-64 WY 分块并行 + sm_120a Tensor Core MMA 融合扫描！8K Prefill 从 14.53 ms 压缩至 3.546 ms (4.10×, 2.31 Mtok/s)，纯 CUDA 齐平 FLA Triton (3.49 ms)！',
+        evidence: '【🔬 RTX 5060 Ti 实测 PASS】ptxas: wy_prepare 96r / fused_scan_output 240r / 0 spill\nT=2048: 3.076 → 0.936 ms (2.188 Mtok/s, 3.29×)\nT=8192: 14.528 → 3.546 ms (min 3.528 ms, 2.310 Mtok/s, 4.10×, 齐平 FLA 3.49 ms!)\n精度：T=135 尾块/2K vs FP64/8K 全过 (Out cos≥0.9999985, State cos=0.9999999 PASS)',
+        visuals: [
+          { title: '24 · 第 3 关：GDN 线性速记本 & QSA 稀疏注意力（3.1–3.5）', href: './docs/visuals/24_stage3_gdn_qsa_visual.html' }
+        ]
+      },
+      {
+        id: '3.4', label: '3.4 QSA Indexer Top-512', group: '3', status: 'tested', col: 6.4, row: 2.0,
+        desc: '【🔬 已真卡实测 PASS · 待学习】4-token 均值压缩（95.5% D2D）+ 4-Head 打分 + GPU 原地 Radix Select Top-512（0 H2D/D2H），16K 仅 18.43 µs，512/512 精确升序且对抗平局全过！',
+        evidence: '【🔬 RTX 5060 Ti 实测 PASS】ptxas: 34/48/39 regs · 1280 B SMEM · 0 spill\n16K 压缩: 14.34 µs (365.71 GB/s, 95.5% D2D)\n打分+Top-512: 8K 12.32 µs | 16K 18.43 µs | 32K 28.69 µs\n精度：Top-512 512/512 精确升序 + 对抗平局全过 (压缩 cos=0.9999985 PASS)',
+        visuals: [
+          { title: '24 · 第 3 关：GDN 线性速记本 & QSA 稀疏注意力（3.1–3.5）', href: './docs/visuals/24_stage3_gdn_qsa_visual.html' }
+        ]
+      },
+      {
+        id: '3.5', label: '3.5 QSA Sparse FlashAttn', group: '3', status: 'tested', col: 7.6, row: 2.15,
+        desc: '【🔬 已真卡实测 PASS · 待学习】零 N×N 落盘手写 D=256 FlashAttention + Partial RoPE + Split-K FlashDecoding！Prefill 2K 实测 855.9 µs (40.15 TF) 正面反超 torch_sdpa (890.3 µs) 与 FlashInfer (892.8 µs)！',
+        evidence: '【🔬 RTX 5060 Ti 实测 PASS】ptxas: partial_rope 19r / splitk 64r / prefill 255r / 0 spill\n🏆 Causal Prefill: 2K 855.9 µs (40.15 TF, 82% MFU — 超 torch_sdpa & FlashInfer!) | 4K 3337.6 µs (41.18 TF)\nSparse Decode: 974.06 → 26.69 µs (36.50×, Dense SplitK=36 26.21 µs / min 24.03 µs)\nPartial RoPE(64/256): cos=0.9999997, 后192维 EXACT | Prefill/Decode cos≥0.9999986 PASS',
+        visuals: [
+          { title: '24 · 第 3 关：GDN 线性速记本 & QSA 稀疏注意力（3.1–3.5）', href: './docs/visuals/24_stage3_gdn_qsa_visual.html' }
+        ]
+      },
+
+      // ==================== 分支 4：融合与图级执行 ====================
+      {
+        id: '4.1', label: '4.1 HC + RMSNorm 垂直融合', group: '4', status: 'tested', col: 4.0, row: 5.05,
+        desc: '【🔬 已真卡实测 PASS · 待学习】4-Stream HC + RMSNorm 单核垂直融合零中间张量落盘！本卡 5060 Ti 实测 T=1 提速 1.94× (7.95→4.10 µs)，T=512 飙至 501.4 GB/s (1.62×)，低秩 6→2 核提速 1.19×/1.32×！',
+        evidence: '【🔬 RTX 5060 Ti 实测 PASS】ptxas: 80/40 regs / 0 B stack / 0 spill\n4.1A: T=1 7.95→4.10 µs (1.94×) | T=256 20.45 µs (1.43×) | T=512 37.76 µs (1.62×, 501.4 GB/s) | T=1024 86.06 µs (1.76×)\n4.1B Qwen4 低秩 HC (6→2核): Cold 24.53→20.54 µs (1.19×) / Warm 9.49→7.16 µs (1.32×)\n精度：全档 max_err=0.0078, cos=0.999999 PASS',
+        visuals: [
+          { title: '25 · 第 4 关：算子融合、StaticArena、CUDA Graph 与 Blackwell PDL', href: './docs/visuals/25_stage4_fusion_pdl_visual.html' }
+        ]
+      },
+      {
+        id: '4.2', label: '4.2 GEMM Epilogue 融合', group: '4', status: 'tested', col: 5.4, row: 5.05,
+        desc: '【🔬 已真卡实测 PASS · 待学习】MoE Gate&Up+SwiGLU 与 Down+Residual 寄存器写回阶段直接完成融合（5→2 核）！B=1 提速 1.29×/1.18×，B=8 飙出 358.9 GB/s (93.7% MBU) 与 Full FFN 354.7 GB/s (92.6% MBU)！',
+        evidence: '【🔬 RTX 5060 Ti 实测 PASS】ptxas: Gate&Up 40 regs / Down+Res 39 regs / 0 spill\nB=1: Gate&Up 18.46→14.34 µs (1.29×, 293.5 GB/s) | Full FFN (5→2核) 26.51→22.53 µs (1.18×)\nB=8: Gate&Up 93.79 µs (358.9 GB/s, 93.7% MBU) | Down+Res 50.78 µs (87.3%) | FFN 142.78 µs (92.6%)\n精度：全档 cos=0.999999 PASS',
+        visuals: [
+          { title: '25 · 第 4 关：算子融合、StaticArena、CUDA Graph 与 Blackwell PDL', href: './docs/visuals/25_stage4_fusion_pdl_visual.html' }
+        ]
+      },
+      {
+        id: '4.3', label: '4.3 Router Top-8 单核融合', group: '4', status: 'tested', col: 6.8, row: 5.05,
+        desc: '【🔬 已真卡实测 PASS · 待学习】256 专家 Softmax + 寄存器 Top-8 + 归一单核融合（0 B SMEM / 0 barriers）！本卡实测 4.3A 提速 1.49×–1.80×（0/32768 ID 失配），4.3B 4→1 核全融合 Warm 提速 1.34×！',
+        evidence: '【🔬 RTX 5060 Ti 实测 PASS】ptxas: 48/47 regs · 0B/4B SMEM · 0 spill\n4.3A: T=1 6.10→4.10 µs (1.49×/Warm 1.68×) | T=512 9.89→6.14 µs (1.61×/1.80×) | T=4096 26.86→16.38 µs (1.64×)\n4.3B (GEMV+Top8 4→1核): Cold 12.27→10.86 µs (1.13×) / Warm 5.67→4.22 µs (1.34×)\n精度：0/32768 ID 失配, err≤1.06e-7 PASS',
+        visuals: [
+          { title: '25 · 第 4 关：算子融合、StaticArena、CUDA Graph 与 Blackwell PDL', href: './docs/visuals/25_stage4_fusion_pdl_visual.html' }
+        ]
+      },
+      {
+        id: '4.4', label: '4.4 Zero-Alloc Arena + Graph', group: '4', status: 'tested', col: 8.2, row: 5.05,
+        desc: '【🔬 已真卡实测 PASS · 待学习】40 层 120 核真卡复现并粉碎 xinfer 惨案！Dynamic Alloc 2749.6 µs → StaticArena (仅 36.3 KB) 899.5 µs (3.06×) → CUDA Graph 250.9 µs (10.96×) / Batched 218.0 µs (12.44×!)，0 误差！',
+        evidence: '【🔬 RTX 5060 Ti 实测 PASS】40 层 120 核微链路（峰值 Arena 仅 36.3 KB）\nDynamic Malloc/Memset: 2749.6 µs (68.74 µs/L)\nStaticArena Eager:      899.5 µs (3.06×)\n🏆 +CUDA Graph:         250.9 µs (10.96×) | Batched 218.0 µs (12.44× vs Dyn, 3.96× vs Eager!)\n精度：max_err=0.000000 PASS',
+        visuals: [
+          { title: '25 · 第 4 关：算子融合、StaticArena、CUDA Graph 与 Blackwell PDL', href: './docs/visuals/25_stage4_fusion_pdl_visual.html' }
+        ]
+      },
+      {
+        id: '4.5', label: '4.5 Blackwell PDL & Persistent', group: '4', status: 'tested', col: 9.6, row: 5.05,
+        desc: '【🔬 已真卡实测 PASS · 待学习】sm_120a 真卡实证 PDL=SUPPORTED & Coop=180 CTAs！Eager 16L 链 Cooperative Persistent 提速 1.69× (392.7→231.9 µs)；同时实证 CUDA Graph 下 PDL 同步反带开销；8 专家单次发射飙出 96.7% MBU！',
+        evidence: '【🔬 RTX 5060 Ti 实测 PASS】PDL=SUPPORTED | Coop=180 CTAs / 36 SMs | 44/38r 0 spill\n16L 链: Eager Seq 392.7 → Coop Persistent 231.9 µs (1.69×) | Graph Seq 163.4 µs vs PDL Opt 163.9 / Bad 164.7 µs (Warm 99.3→134.5 µs 实证)\n4.5B 8 专家: 8×串行 98.54 → Batched 2D 90.90 µs (370.3 GB/s, 96.7% MBU, 1.08×) | diff=0.000000 PASS',
+        visuals: [
+          { title: '25 · 第 4 关：算子融合、StaticArena、CUDA Graph 与 Blackwell PDL', href: './docs/visuals/25_stage4_fusion_pdl_visual.html' }
+        ]
+      },
+
+      // ==================== 分支 5：整机收口 ====================
+      {
+        id: '5.1', label: '5.1 8 专家 NVFP4 Grouped MoE', group: '5', status: 'tested', col: 9.5, row: 1.5,
+        desc: '【🔬 已真卡实测 PASS · 待学习】Decode 144 CTA 单次融合核 50.78 µs / 313.75 GB/s（min 326.1 GB/s，稳入 Infernix 靶区，较 37 次串行加速 7.99×/1.97×）；Prefill Down mxf4nvf4 飙出 149.71 TF (174.3% CUTLASS 79d!)！',
+        evidence: '【🔬 RTX 5060 Ti 实测 PASS】ptxas: 85–127 regs / 0 B stack / 0 spill\n🏆 Decode (15.19 MiB): 37-launch 408.9/100.1 µs → Fused 1-launch 50.78 µs (min 48.86 µs, 313.75 GB/s, 81.9% D2D)\n🏆 Prefill mxf4nvf4: Gate/Up 135.16 TF | Fused G+U 153.68 TF (83.9%) | Down 149.71 TF (pk 156.6 TF, 174.3% CUTLASS79d!)\n全链路 T=512: 455.7 µs (1123.6 ktok/s) | 精度 cos≥0.999771–0.9999988 PASS',
+        visuals: [
+          { title: '26 · 第 5 关：8 专家 Grouped MoE、16 GB 装 35B、DirectIO 与 MTP', href: './docs/visuals/26_stage5_qwen4_40l_system.html' }
+        ]
+      },
+      {
+        id: '5.2', label: '5.2 4 层 Block 闭环对齐', group: '5', status: 'tested', col: 9.9, row: 2.65,
+        desc: '【🔬 已真卡实测 PASS · 待学习】3×GDN + 1×QSA + 4×NVFP4 MoE + HC 零 cuBLAS 完整 4 层超级块！StaticArena 1811.2 MiB 冷 L2 CUDA Graph 仅 484.51 µs，PyTorch FP32 逐层裁判 16/16 Router Top-8 精确一致全绿 PASS！',
+        evidence: '【🔬 RTX 5060 Ti 实测 PASS】StaticArena 1811.2 MiB (0 运行时分配) · 全员 0 spill\n冷 L2 CUDA Graph: 484.51 µs (0.485 ms, min 480.83 µs)\n🏆 PyTorch verify_4layer.py (4L×4step) OVERALL PASS:\nRouter Top-8: 16/16 精确匹配 | R_out L0–L3 cos=0.9999969 / 0.9999941 / 0.9999919 / 0.9999891',
+        visuals: [
+          { title: '26 · 第 5 关：8 专家 Grouped MoE、16 GB 装 35B、DirectIO 与 MTP', href: './docs/visuals/26_stage5_qwen4_40l_system.html' }
+        ]
+      },
+      {
+        id: '5.3', label: '5.3 40 层 + DirectIO N-gram', group: '5', status: 'tested', col: 10.7, row: 2.0,
+        desc: '【🔬 已真卡实测 PASS · 待学习】真盘 O_DIRECT 打开 9.835 GiB (1.6 亿行 × 128 shards) 真实 Engram 表 + 64 MiB 16-Head 分区 L1 池！Layer 0–1 异步掩蔽后主线程等待仅 75.40 µs/tok，Host 峰值内存压到 285 MiB！',
+        evidence: '【🔬 RTX 5060 Ti + 真盘 9.835 GiB O_DIRECT 实测 PASS】\n真实文件: ngram_embedding.safetensors (160,003,584 行, 绕过 Page Cache)\n冷随机 1024 次: med 3393.6 µs/tok | Zipfian 512: avg 3018.2 µs (L1 命中 5.64%)\n🏆 Layer 0–1 异步重叠后关键路径等待仅 75.40 µs/tok! | Host VmRSS 163.5 / Peak 285.3 MiB',
+        visuals: [
+          { title: '26 · 第 5 关：8 专家 Grouped MoE、16 GB 装 35B、DirectIO 与 MTP', href: './docs/visuals/26_stage5_qwen4_40l_system.html' }
+        ]
+      },
+      {
+        id: '5.4', label: '5.4 MTP 投机 + 状态回滚', group: '5', status: 'tested', col: 10.7, row: 3.35,
+        desc: '【🔬 已真卡实测 PASS · 待学习】30 层 GDN+Conv1D 完整 61.875 MiB 状态快照 340.9 µs (380.6 GB/s, 99.4% D2D) / 回滚 343.6 µs (98.6% D2D)！猜错 2 步回滚重算与真值 0 bit 误差，MTP K=2 投影飙至 258.7–290.3 tok/s！',
+        evidence: '【🔬 RTX 5060 Ti 实测 PASS】61.875 MiB (30×GDN FP32 + 30×Conv1D BF16 + ring_pos)\nSnapshot: 340.93 µs (380.61 GB/s, 99.4% D2D) | Rewind: 343.60 µs (377.65 GB/s, 98.6% D2D)\n🏆 猜错回滚重算 vs 真值: max_abs=0.000000 | out_bit_diff=0 | state_byte_diff=0 (逐位一致 PASS!)\nMTP K=2 投影: 258.74 tok/s (@α=0.70, 1.43×) / 290.28 tok/s (@α=0.80, 1.60×)',
+        visuals: [
+          { title: '26 · 第 5 关：8 专家 Grouped MoE、16 GB 装 35B、DirectIO 与 MTP', href: './docs/visuals/26_stage5_qwen4_40l_system.html' }
+        ]
+      },
+      {
+        id: '5.5', label: '5.5 🏆 40 层 Qwen4 整机实战', group: '5', status: 'tested', col: 11.6, row: 2.65,
+        desc: '【🔬 已真卡实测 PASS · 待学习】零 cuBLAS 自研 sm_120a 40 层整机（精确 Qwen4 维度 GPU 合成 10,240 专家 + 真盘 9.835 GiB O_DIRECT Engram）：12.09 GiB 显存、163.5 MiB RSS，Decode 181.4 tok/s（带真盘 Engram 115.6），PP2K 5,332 tok/s！',
+        evidence: '【🔬 RTX 5060 Ti 实测 PASS · 诚实口径：精确 Qwen4 维度 GPU 合成 40L NVFP4+Q2_G32 + 真盘 9.835 GiB O_DIRECT Engram】\n资源：StaticArena 10.40 GiB | 总显存 12.09 / 15.93 GiB | Host VmRSS 163.5 / Peak 285.3 MiB (省 5× vs llama.cpp dio 1438 MiB)\n🏆 Decode TG128: d=0 181.44 tok/s | d=512 177.72 | d=2048 172.66 | 带真盘 Engram 115.61 tok/s (对标 ik_llama 95.97)\n🏆 Prefill: PP512 5,238.8 tok/s | PP2048 5,332.5 tok/s (对标 ExLlamaV3 4,208) | MTP K=2 258.7–290.3 tok/s',
+        visuals: [
+          { title: '26 · 第 5 关：8 专家 Grouped MoE、16 GB 装 35B、DirectIO 与 MTP', href: './docs/visuals/26_stage5_qwen4_40l_system.html' }
+        ]
+      }
+    ];
+
+    const EDGES = [
+      // 主干路径
+      ['0.1', '0.2'],
+      ['0.2', '1.1'], ['1.1', '1.2'], ['1.2', '1.3'], ['1.3', '1.4'], ['1.4', '1.5'], ['1.5', '1.6'],
+      ['0.2', '2.1'], ['2.1', '2.2'], ['2.2', '2.3'], ['2.3', '2.4'], ['2.4', '2.5'], ['2.5', '2.6'], ['2.6', '2.7'], ['2.6', '2.8'],
+      ['3.1', '3.2'], ['3.1', '3.3'], ['3.4', '3.5'],
+      ['4.1', '4.2'], ['4.2', '4.3'], ['4.3', '4.4'], ['4.4', '4.5'],
+      ['5.1', '5.2'], ['5.2', '5.3'], ['5.2', '5.4'], ['5.3', '5.5'], ['5.4', '5.5'],
+
+      // Obsidian 交叉知识连线（原有）
+      ['0.1', '2.7', true], ['0.1', '2.8', true], ['0.1', '4.5', true],
+      ['0.2', 'PD', true], ['1.1', 'PD', true], ['2.1', 'PD', true],
+      ['1.2', 'MOE_INSIGHT', true], ['5.1', 'MOE_INSIGHT', true], ['4.3', 'MOE_INSIGHT', true],
+      ['2.4', 'Q_BANK', true],
+      ['0.2', '2.3', true], ['0.2', '4.4', true],
+      ['1.4', '3.1', true], ['1.4', '4.3', true],
+      ['1.5', '3.5', true],
+      ['1.6', '5.1', true], ['2.8', '5.1', true],
+      ['2.6', '3.3', true], ['2.5', '3.5', true],
+      ['3.1', '5.2', true], ['3.3', '5.2', true], ['3.5', '5.2', true],
+      ['4.1', '5.2', true], ['4.2', '5.1', true], ['4.3', '5.1', true], ['4.4', '5.2', true], ['4.5', '5.2', true],
+
+      // 本次补齐的 7 项隐藏洞察 + Q_REPACK 跨分支连线
+      ['LDG128', '1.3', true], ['LDG128', '1.6', true],
+      ['XBAR', '1.4', true], ['XBAR', '2.4', true],
+      ['SBLK', '1.4', true], ['SBLK', '1.5', true], ['SBLK', '1.6', true],
+      ['ROOFLINE', '0.1', true], ['ROOFLINE', '2.1', true], ['ROOFLINE', '2.2', true], ['ROOFLINE', '2.3', true],
+      ['SPACETIME', '2.1', true], ['SPACETIME', '2.3', true], ['SPACETIME', '2.4', true], ['SPACETIME', 'Q_BANK', true],
+      ['QUANT', '1.6', true], ['QUANT', '2.8', true], ['QUANT', '5.3', true],
+      ['L2PROTO', '0.2', true], ['L2PROTO', '1.6', true],
+      ['Q_REPACK', '1.6', true]
+    ];
+
+    // =========================================================================
+    // 引擎核心
+    // =========================================================================
+    const nodeMap = new Map(NODES.map(n => [n.id, n]));
+    const adj = new Map(NODES.map(n => [n.id, new Set()]));
+    EDGES.forEach(([a, b]) => { adj.get(a).add(b); adj.get(b).add(a); });
+
+    let C = {};
+    function refreshColors() {
+      const s = getComputedStyle(document.documentElement);
+      const get = k => s.getPropertyValue(k).trim();
+      C = {
+        surface: get('--surface'),
+        fg: get('--fg'),
+        muted: get('--muted'),
+        primary: get('--primary'),
+        info: get('--info'),
+        success: get('--success'),
+        warning: get('--warning'),
+        error: get('--error'),
+        groups: {
+          '0': get('--c0'), '1': get('--c1'), '2': get('--c2'),
+          '3': get('--c3'), '4': get('--c4'), '5': get('--c5'),
+          'insight': get('--warning')
+        }
+      };
+    }
+    refreshColors();
+
+    const canvas = document.getElementById('graph-canvas');
+    const wrap = document.getElementById('canvas-wrap');
+    const ctx = canvas.getContext('2d');
+
+    let W = 900, H = 600, dpr = window.devicePixelRatio || 1;
+    let layoutMode = 'force';
+    let cam = { x: 0, y: 0, zoom: 1 };
+    let selectedId = '1.6';
+    let hoveredId = null;
+    let draggingNode = null;
+    let isPanning = false;
+    let panStart = { x: 0, y: 0, camX: 0, camY: 0 };
+    let searchQuery = '';
+    let groupFilter = 'all';
+    let tickCount = 0;
+
+    function treeTarget(n) {
+      return { x: (n.col - 5.8) * 118, y: (n.row - 2.1) * 118 };
+    }
+
+    NODES.forEach((n, idx) => {
+      const t = treeTarget(n);
+      n.x = t.x + Math.cos(idx * 1.7) * 26;
+      n.y = t.y + Math.sin(idx * 2.1) * 26;
+      n.vx = 0; n.vy = 0;
+      n.r = n.status === 'done' ? 11 :
+            (n.status === 'active' || n.status === 'insight' || n.status === 'question' ? 12.5 :
+            (n.id === '5.5' ? 13 : (n.status === 'tested' ? 10 : 8.5)));
+    });
+
+    function fitCamera() {
+      let minX = Infinity, maxX = -Infinity, minY = Infinity, maxY = -Infinity;
+      NODES.forEach(n => {
+        if (n.x < minX) minX = n.x;
+        if (n.x > maxX) maxX = n.x;
+        if (n.y < minY) minY = n.y;
+        if (n.y > maxY) maxY = n.y;
+      });
+      const spanX = Math.max(320, maxX - minX + 240);
+      const spanY = Math.max(260, maxY - minY + 210);
+      cam.zoom = Math.min(1.15, Math.min(W / spanX, H / spanY));
+      cam.x = (minX + maxX) / 2;
+      cam.y = (minY + maxY) / 2;
+    }
+
+    function resize() {
+      const rect = wrap.getBoundingClientRect();
+      W = Math.max(320, rect.width);
+      H = Math.max(480, rect.height);
+      dpr = window.devicePixelRatio || 1;
+      canvas.width = Math.round(W * dpr);
+      canvas.height = Math.round(H * dpr);
+      fitCamera();
+    }
+
+    function screenToWorld(sx, sy) {
+      return { x: (sx - W / 2) / cam.zoom + cam.x, y: (sy - H / 2) / cam.zoom + cam.y };
+    }
+    function worldToScreen(wx, wy) {
+      return { x: (wx - cam.x) * cam.zoom + W / 2, y: (wy - cam.y) * cam.zoom + H / 2 };
+    }
+    function matchesFilter(n) {
+      if (groupFilter === 'question') {
+        if (n.status !== 'question') return false;
+      } else if (groupFilter === 'tested') {
+        if (n.status !== 'tested') return false;
+      } else if (groupFilter !== 'all' && n.group !== groupFilter) {
+        return false;
+      }
+      if (searchQuery) {
+        const q = searchQuery.toLowerCase();
+        if (!`${n.id} ${n.label} ${n.desc} ${n.evidence}`.toLowerCase().includes(q)) return false;
+      }
+      return true;
+    }
+
+    function stepPhysics() {
+      if (layoutMode === 'tree') {
+        NODES.forEach(n => {
+          if (n === draggingNode) return;
+          const t = treeTarget(n);
+          n.vx = (t.x - n.x) * 0.14;
+          n.vy = (t.y - n.y) * 0.14;
+          n.x += n.vx; n.y += n.vy;
+        });
+        return;
+      }
+
+      const repulse = 4600;
+      for (let i = 0; i < NODES.length; i++) {
+        const a = NODES[i];
+        for (let j = i + 1; j < NODES.length; j++) {
+          const b = NODES[j];
+          const dx = b.x - a.x, dy = b.y - a.y;
+          const d2 = dx * dx + dy * dy + 16;
+          const d = Math.sqrt(d2);
+          const f = repulse / d2;
+          const fx = (dx / d) * f, fy = (dy / d) * f;
+          if (a !== draggingNode) { a.vx -= fx; a.vy -= fy; }
+          if (b !== draggingNode) { b.vx += fx; b.vy += fy; }
+        }
+      }
+
+      EDGES.forEach(([idA, idB, cross]) => {
+        const a = nodeMap.get(idA), b = nodeMap.get(idB);
+        const dx = b.x - a.x, dy = b.y - a.y;
+        const d = Math.sqrt(dx * dx + dy * dy) || 1;
+        const ideal = cross ? 175 : 102;
+        const k = cross ? 0.007 : 0.032;
+        const f = (d - ideal) * k;
+        const fx = (dx / d) * f, fy = (dy / d) * f;
+        if (a !== draggingNode) { a.vx += fx; a.vy += fy; }
+        if (b !== draggingNode) { b.vx -= fx; b.vy -= fy; }
+      });
+
+      NODES.forEach(n => {
+        if (n === draggingNode) return;
+        const t = treeTarget(n);
+        n.vx += (t.x * 0.88 - n.x) * 0.004;
+        n.vy += (t.y * 0.88 - n.y) * 0.004;
+        n.vx *= 0.84; n.vy *= 0.84;
+        n.x += Math.max(-14, Math.min(14, n.vx));
+        n.y += Math.max(-14, Math.min(14, n.vy));
+      });
+    }
+
+    function draw() {
+      tickCount++;
+      stepPhysics();
+
+      ctx.save();
+      ctx.scale(dpr, dpr);
+      ctx.clearRect(0, 0, W, H);
+
+      // 细微点阵背景（Obsidian 质感）
+      const gridStep = 36 * cam.zoom;
+      if (gridStep >= 14) {
+        ctx.fillStyle = C.muted;
+        ctx.globalAlpha = 0.12;
+        const ox = ((W / 2 - cam.x * cam.zoom) % gridStep + gridStep) % gridStep;
+        const oy = ((H / 2 - cam.y * cam.zoom) % gridStep + gridStep) % gridStep;
+        for (let x = ox; x < W; x += gridStep) {
+          for (let y = oy; y < H; y += gridStep) {
+            ctx.fillRect(x, y, 1.4, 1.4);
+          }
+        }
+        ctx.globalAlpha = 1;
+      }
+
+      const focusId = hoveredId || selectedId;
+      const focusNeighbors = focusId ? adj.get(focusId) : null;
+      const filtering = searchQuery !== '' || groupFilter !== 'all';
+
+      // 画边
+      EDGES.forEach(([idA, idB, cross]) => {
+        const a = nodeMap.get(idA), b = nodeMap.get(idB);
+        const pA = worldToScreen(a.x, a.y), pB = worldToScreen(b.x, b.y);
+        const onFocus = focusId && (idA === focusId || idB === focusId);
+        const bothDone = (a.status === 'done' || a.status === 'insight') && (b.status === 'done' || b.status === 'insight');
+        const bothTested = (a.status === 'tested' || a.status === 'done') && (b.status === 'tested' || b.status === 'done') && (a.status === 'tested' || b.status === 'tested');
+        const vis = matchesFilter(a) && matchesFilter(b);
+
+        ctx.beginPath();
+        ctx.moveTo(pA.x, pA.y);
+        ctx.lineTo(pB.x, pB.y);
+        ctx.setLineDash(cross ? [4, 4] : []);
+
+        if (onFocus) {
+          ctx.strokeStyle = C.primary;
+          ctx.globalAlpha = 0.92;
+          ctx.lineWidth = cross ? 1.8 : 2.5;
+        } else if (bothDone) {
+          ctx.strokeStyle = C.success;
+          ctx.globalAlpha = hoveredId ? 0.22 : 0.7;
+          ctx.lineWidth = 2;
+        } else if (bothTested) {
+          ctx.strokeStyle = C.info;
+          ctx.globalAlpha = filtering ? (vis ? 0.45 : 0.06) : (hoveredId ? 0.14 : (cross ? 0.24 : 0.44));
+          ctx.lineWidth = cross ? 1.1 : 1.6;
+        } else {
+          ctx.strokeStyle = C.muted;
+          ctx.globalAlpha = filtering ? (vis ? 0.3 : 0.06) : (hoveredId ? 0.1 : (cross ? 0.18 : 0.34));
+          ctx.lineWidth = cross ? 1 : 1.3;
+        }
+        ctx.stroke();
+      });
+      ctx.setLineDash([]);
+
+      // 画节点
+      const pulse = 0.5 + 0.5 * Math.sin(tickCount * 0.08);
+      NODES.forEach(n => {
+        const p = worldToScreen(n.x, n.y);
+        const isFocus = n.id === focusId;
+        const isNb = focusNeighbors && focusNeighbors.has(n.id);
+        const isSel = n.id === selectedId;
+        const matched = matchesFilter(n);
+
+        let alpha = 1;
+        if (filtering && !matched) alpha = 0.14;
+        else if (hoveredId && !isFocus && !isNb) alpha = 0.22;
+
+        const r = n.r * Math.max(0.75, Math.min(1.25, cam.zoom));
+        const gCol = C.groups[n.group] || C.primary;
+
+        ctx.save();
+        ctx.globalAlpha = alpha;
+
+        if (n.status === 'active' || n.status === 'question') {
+          ctx.beginPath();
+          ctx.arc(p.x, p.y, r + 5 + pulse * 6, 0, Math.PI * 2);
+          ctx.fillStyle = n.status === 'question' ? C.error : C.primary;
+          ctx.globalAlpha = alpha * (0.25 - pulse * 0.12);
+          ctx.fill();
+          ctx.globalAlpha = alpha;
+        } else if (n.status === 'done' || n.status === 'insight') {
+          ctx.beginPath();
+          ctx.arc(p.x, p.y, r + 5, 0, Math.PI * 2);
+          ctx.fillStyle = n.status === 'insight' ? C.warning : C.success;
+          ctx.globalAlpha = alpha * 0.2;
+          ctx.fill();
+          ctx.globalAlpha = alpha;
+        } else if (n.status === 'tested') {
+          ctx.beginPath();
+          ctx.arc(p.x, p.y, r + 4, 0, Math.PI * 2);
+          ctx.fillStyle = C.info;
+          ctx.globalAlpha = alpha * 0.14;
+          ctx.fill();
+          ctx.globalAlpha = alpha;
+        }
+
+        ctx.beginPath();
+        ctx.arc(p.x, p.y, r, 0, Math.PI * 2);
+        if (n.status === 'done') { ctx.fillStyle = C.success; ctx.fill(); }
+        else if (n.status === 'active') { ctx.fillStyle = C.primary; ctx.fill(); }
+        else if (n.status === 'insight') { ctx.fillStyle = C.warning; ctx.fill(); }
+        else if (n.status === 'question') { ctx.fillStyle = C.error; ctx.fill(); }
+        else if (n.status === 'tested') {
+          ctx.fillStyle = C.surface;
+          ctx.fill();
+          ctx.save();
+          ctx.globalAlpha = alpha * 0.24;
+          ctx.fillStyle = C.info;
+          ctx.fill();
+          ctx.restore();
+          ctx.lineWidth = isFocus || isSel ? 2.6 : 2.2;
+          ctx.strokeStyle = C.info;
+          ctx.stroke();
+          ctx.beginPath();
+          ctx.arc(p.x, p.y, Math.max(2.6, r * 0.38), 0, Math.PI * 2);
+          ctx.fillStyle = C.info;
+          ctx.fill();
+        } else {
+          ctx.fillStyle = C.surface;
+          ctx.fill();
+          ctx.lineWidth = isFocus || isSel ? 2.6 : 2;
+          ctx.strokeStyle = gCol;
+          ctx.stroke();
+        }
+
+        if (isSel) {
+          ctx.beginPath();
+          ctx.arc(p.x, p.y, r + 3.5, 0, Math.PI * 2);
+          ctx.lineWidth = 2;
+          ctx.strokeStyle = C.fg;
+          ctx.stroke();
+        }
+
+        const showLabel = cam.zoom >= 0.58 || isFocus || isNb || isSel || n.status === 'done' || n.status === 'active' || n.status === 'insight' || n.status === 'question' || (filtering && matched);
+        if (showLabel) {
+          ctx.font = (isFocus || isSel || n.status === 'done' || n.status === 'active' ? '600 ' : '500 ') + '12px -apple-system, BlinkMacSystemFont, "Segoe UI", "Microsoft YaHei", sans-serif';
+          ctx.textAlign = 'center';
+          ctx.textBaseline = 'top';
+          ctx.fillStyle = isFocus || isSel ? C.fg : (n.status === 'todo' ? C.muted : C.fg);
+          ctx.fillText(n.label, p.x, p.y + r + 5);
+        }
+        ctx.restore();
+      });
+
+      ctx.restore();
+      requestAnimationFrame(draw);
+    }
+
+    function pickNode(sx, sy) {
+      for (let i = NODES.length - 1; i >= 0; i--) {
+        const n = NODES[i];
+        const p = worldToScreen(n.x, n.y);
+        const dx = sx - p.x, dy = sy - p.y;
+        const hitR = Math.max(15, n.r * cam.zoom + 6);
+        if (dx * dx + dy * dy <= hitR * hitR) return n;
+      }
+      return null;
+    }
+
+    function getPointerPos(e) {
+      const rect = canvas.getBoundingClientRect();
+      return { x: e.clientX - rect.left, y: e.clientY - rect.top };
+    }
+
+    canvas.addEventListener('pointerdown', e => {
+      canvas.setPointerCapture(e.pointerId);
+      const pos = getPointerPos(e);
+      const hit = pickNode(pos.x, pos.y);
+      if (hit) { draggingNode = hit; selectNode(hit.id); }
+      else { isPanning = true; panStart = { x: pos.x, y: pos.y, camX: cam.x, camY: cam.y }; }
+    });
+
+    canvas.addEventListener('pointermove', e => {
+      const pos = getPointerPos(e);
+      if (draggingNode) {
+        const w = screenToWorld(pos.x, pos.y);
+        draggingNode.x = w.x; draggingNode.y = w.y;
+        draggingNode.vx = 0; draggingNode.vy = 0;
+        canvas.style.cursor = 'grabbing';
+      } else if (isPanning) {
+        cam.x = panStart.camX - (pos.x - panStart.x) / cam.zoom;
+        cam.y = panStart.camY - (pos.y - panStart.y) / cam.zoom;
+        canvas.style.cursor = 'grabbing';
+      } else {
+        const hit = pickNode(pos.x, pos.y);
+        hoveredId = hit ? hit.id : null;
+        canvas.style.cursor = hit ? 'pointer' : 'grab';
+      }
+    });
+
+    canvas.addEventListener('pointerup', () => { draggingNode = null; isPanning = false; });
+    canvas.addEventListener('pointerleave', () => { hoveredId = null; draggingNode = null; isPanning = false; });
+
+    canvas.addEventListener('wheel', e => {
+      e.preventDefault();
+      const pos = getPointerPos(e);
+      const before = screenToWorld(pos.x, pos.y);
+      cam.zoom = Math.max(0.4, Math.min(2.5, cam.zoom * (e.deltaY < 0 ? 1.12 : 0.89)));
+      const after = screenToWorld(pos.x, pos.y);
+      cam.x += before.x - after.x;
+      cam.y += before.y - after.y;
+    }, { passive: false });
+
+    function selectNode(id) {
+      const n = nodeMap.get(id);
+      if (!n) return;
+      selectedId = id;
+
+      document.getElementById('d-group').textContent = GROUP_NAMES[n.group];
+      document.getElementById('d-title').textContent = n.label;
+      document.getElementById('d-desc').textContent = n.desc;
+
+      const st = document.getElementById('d-status');
+      const ev = document.getElementById('d-evidence');
+      if (n.status === 'done') {
+        st.className = 'pill pill-ok'; st.textContent = '✓ 已学懂通关';
+        ev.className = 'evidence ok';
+      } else if (n.status === 'tested') {
+        st.className = 'pill pill-info'; st.textContent = '🔬 已真卡实测 PASS · 待学习';
+        ev.className = 'evidence info';
+      } else if (n.status === 'active') {
+        st.className = 'pill pill-pri'; st.textContent = '● 正在攻关';
+        ev.className = 'evidence pri';
+      } else if (n.status === 'insight') {
+        st.className = 'pill pill-war'; st.textContent = '💡 自主/深挖顿悟';
+        ev.className = 'evidence war';
+      } else if (n.status === 'question') {
+        st.className = 'pill pill-err'; st.textContent = '? 待消化疑问';
+        ev.className = 'evidence err';
+      } else {
+        st.className = 'pill pill-mut'; st.textContent = '待解锁';
+        ev.className = 'evidence';
+      }
+      ev.textContent = n.evidence;
+
+      // 配套离线互动图解直达面板
+      const vSec = document.getElementById('d-visuals-sec');
+      const vWrap = document.getElementById('d-visuals');
+      vWrap.innerHTML = '';
+      if (n.visuals && n.visuals.length > 0) {
+        vSec.classList.remove('hidden');
+        n.visuals.forEach(item => {
+          const a = document.createElement('a');
+          a.className = 'visual-link';
+          a.href = item.href;
+          a.target = '_blank';
+          a.rel = 'noopener';
+          const spanTitle = document.createElement('span');
+          spanTitle.textContent = item.title;
+          const spanGo = document.createElement('span');
+          spanGo.className = 'visual-link-go';
+          spanGo.textContent = '打开 ↗';
+          a.appendChild(spanTitle);
+          a.appendChild(spanGo);
+          vWrap.appendChild(a);
+        });
+      } else {
+        vSec.classList.add('hidden');
+      }
+
+      const linksEl = document.getElementById('d-links');
+      linksEl.innerHTML = '';
+      adj.get(id).forEach(nid => {
+        const nb = nodeMap.get(nid);
+        const btn = document.createElement('button');
+        btn.type = 'button';
+        btn.className = `link-chip ${nb.status}`;
+        btn.textContent = nb.label;
+        btn.onclick = () => { selectNode(nid); cam.x = nb.x; cam.y = nb.y; };
+        linksEl.appendChild(btn);
+      });
+    }
+
+    function updateModeButtons() {
+      document.getElementById('mode-force').classList.toggle('active', layoutMode === 'force');
+      document.getElementById('mode-tree').classList.toggle('active', layoutMode === 'tree');
+    }
+
+    function syncThemeButton() {
+      const cur = document.documentElement.getAttribute('data-theme') || 'dark';
+      document.getElementById('btn-theme').textContent = cur === 'dark' ? '☀️ 切换亮色' : '🌙 切换暗色';
+    }
+
+    document.getElementById('mode-force').onclick = () => { layoutMode = 'force'; updateModeButtons(); };
+    document.getElementById('mode-tree').onclick = () => { layoutMode = 'tree'; updateModeButtons(); };
+    document.getElementById('btn-reset').onclick = fitCamera;
+    document.getElementById('btn-theme').onclick = () => {
+      const root = document.documentElement;
+      const next = root.getAttribute('data-theme') === 'dark' ? 'light' : 'dark';
+      root.setAttribute('data-theme', next);
+      try { localStorage.setItem('qwen4-sm120-theme', next); } catch (e) {}
+      syncThemeButton();
+      refreshColors();
+      window.dispatchEvent(new Event('themechange'));
+    };
+    document.getElementById('search-input').addEventListener('input', e => { searchQuery = e.target.value.trim(); });
+    document.getElementById('filter-group').addEventListener('change', e => { groupFilter = e.target.value; });
+
+    // 统计初始化（严守诚实红线：tested 绝不计入绿色 doneCount；done+active(1.6)+tested = 全栈真卡实测进度）
+    const courseNodes = NODES.filter(n => n.group !== 'insight' && n.status !== 'question');
+    const doneCount = courseNodes.filter(n => n.status === 'done').length;
+    const gpuTestedCount = courseNodes.filter(n => n.status === 'done' || n.status === 'active' || n.status === 'tested').length;
+    const insightCount = NODES.filter(n => n.status === 'insight').length;
+    const qCount = NODES.filter(n => n.status === 'question').length;
+
+    document.getElementById('stat-pill').textContent = `已学懂通关 ${doneCount} / ${courseNodes.length} 关 + ${insightCount} 项顿悟`;
+    document.getElementById('ready-pill').textContent = `🔬 真卡实测 ${gpuTestedCount} / ${courseNodes.length} (${Math.round(gpuTestedCount * 100 / courseNodes.length)}% PASS)`;
+    const qp = document.getElementById('q-pill');
+    qp.textContent = qCount > 0 ? `疑问池 ${qCount} 个 [?]` : '疑问池已清零 (0)';
+    qp.className = 'pill ' + (qCount > 0 ? 'pill-err' : 'pill-pri');
+    document.getElementById('progress-txt').textContent = `${doneCount} / ${courseNodes.length} (${Math.round(doneCount * 100 / courseNodes.length)}%)`;
+    document.getElementById('progress-bar').style.width = `${(doneCount * 100 / courseNodes.length).toFixed(1)}%`;
+    document.getElementById('ready-txt').textContent = `${gpuTestedCount} / ${courseNodes.length} (${Math.round(gpuTestedCount * 100 / courseNodes.length)}%)`;
+    document.getElementById('ready-bar').style.width = `${(gpuTestedCount * 100 / courseNodes.length).toFixed(1)}%`;
+    document.getElementById('last-updated').textContent = LAST_UPDATED;
+
+    syncThemeButton();
+    updateModeButtons();
+
+    // 支持从互动图解页通过 URL hash (#1.6 / #Q_REPACK 等) 直达聚焦节点
+    const hashId = decodeURIComponent(window.location.hash.replace(/^#/, ''));
+    selectNode(nodeMap.has(hashId) ? hashId : '1.6');
+
+    window.addEventListener('resize', resize);
+    window.addEventListener('hashchange', () => {
+      const h = decodeURIComponent(window.location.hash.replace(/^#/, ''));
+      if (nodeMap.has(h)) {
+        const nb = nodeMap.get(h);
+        selectNode(h);
+        cam.x = nb.x; cam.y = nb.y;
+      }
+    });
+    resize();
+    requestAnimationFrame(draw);
+  </script>
+</body>
+</html>

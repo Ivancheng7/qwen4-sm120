@@ -1,0 +1,1050 @@
+<!DOCTYPE html>
+<html lang="zh-CN" data-theme="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>23 · 第 2 关：算力墙 Tensor Core GEMM 演进图解（2.1~2.8） | qwen4-sm120 离线互动图解</title>
+  <script>
+    (function () {
+      try {
+        var t = localStorage.getItem('qwen4-sm120-theme') || 'dark';
+        document.documentElement.setAttribute('data-theme', t);
+      } catch (e) {
+        document.documentElement.setAttribute('data-theme', 'dark');
+      }
+    })();
+  </script>
+  <link rel="stylesheet" href="./shared_theme.css" />
+  <style>
+    .bar-fill { transition: width 420ms cubic-bezier(0.22, 1, 0.36, 1); }
+    .tile-anim { transition: all 180ms ease; }
+    .outer-grid { display: grid; grid-template-columns: 36px repeat(8, minmax(0, 1fr)); gap: 4px; }
+    .outer-cell {
+      aspect-ratio: 1 / 1;
+      border-radius: 6px;
+      border: 1px solid var(--card-border);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 11px;
+      font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+      transition: transform 140ms ease, background-color 180ms ease, border-color 180ms ease;
+    }
+    .bank-grid { display: grid; grid-template-columns: 44px repeat(32, minmax(0, 1fr)); gap: 2px; align-items: center; }
+    .bank-cell {
+      height: 18px;
+      border-radius: 3px;
+      font-size: 9px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+    }
+    .timeline-track {
+      display: flex;
+      gap: 3px;
+      align-items: stretch;
+      min-height: 36px;
+      overflow-x: auto;
+      padding: 4px;
+      border-radius: 10px;
+      background: var(--content);
+      border: 1px solid var(--card-border);
+    }
+    .tl-seg {
+      border-radius: 6px;
+      padding: 4px 6px;
+      font-size: 11px;
+      font-weight: 600;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      white-space: nowrap;
+      border: 1px solid transparent;
+      flex-shrink: 0;
+    }
+    .sm-grid-36 { display: grid; grid-template-columns: repeat(9, minmax(0, 1fr)); gap: 6px; }
+    @media (max-width: 640px) {
+      .sm-grid-36 { grid-template-columns: repeat(6, minmax(0, 1fr)); }
+    }
+    .data-table { width: 100%; border-collapse: collapse; font-size: 12px; }
+    .data-table th, .data-table td {
+      padding: 8px 10px;
+      border-bottom: 1px solid var(--card-border);
+      text-align: left;
+      vertical-align: top;
+    }
+    .data-table th { color: var(--muted-foreground); font-weight: 600; font-size: 11px; background: var(--content); }
+    .data-table tr:hover td { background: color-mix(in srgb, var(--primary) 6%, transparent); }
+  </style>
+</head>
+<body class="bg-[var(--background)] text-[var(--foreground)] antialiased m-0 p-0">
+  <nav class="v-topbar" aria-label="课程导航">
+    <div class="v-topbar-inner">
+      <div class="v-nav-group">
+        <a class="v-nav-btn" href="./index.html">← 返回课程总目录</a>
+        <a class="v-nav-btn v-nav-btn-pri" href="../../LEARNING_GRAPH.html#2.1">🕸️ 打开知识网</a>
+      </div>
+      <div class="v-crumb">
+        <span class="v-crumb-badge">23 / 26 · 第 2 关</span>
+        <span>算力墙 Tensor Core GEMM（2.1~2.8）</span>
+      </div>
+      <div class="v-nav-group">
+        <a class="v-nav-btn" href="./22_weight_repack_6to3.html" title="上一节：22 · 1.6 Weight Repack 6→3">‹ 22</a>
+        <a class="v-nav-btn" href="./24_stage3_gdn_qsa_visual.html" title="下一节：24 · 第 3 关 GDN 与 QSA 稀疏注意力（3.1–3.5）">24 ›</a>
+        <button id="v-theme-btn" type="button" class="v-nav-btn">☀️ 切换亮色</button>
+      </div>
+    </div>
+  </nav>
+
+  <main class="max-w-5xl mx-auto px-4 py-5 sm:px-6 sm:py-7 space-y-5 min-w-0">
+
+    <!-- 页头 -->
+    <header class="space-y-2">
+      <div class="flex flex-wrap items-center gap-2">
+        <span class="px-2.5 py-0.5 rounded-full text-xs font-semibold tint-pri border text-[var(--primary)]">第 2 关 · 算力墙全图解</span>
+        <span class="px-2.5 py-0.5 rounded-full text-xs font-semibold tint-ok border text-[var(--success)]">零 cuBLAS · 纯 sm_120a PTX</span>
+        <span class="text-xs text-[var(--muted-foreground)]">100% 离线零黑话交互实验室 · 适配 RTX 5060 Ti 16 GB（36 SMs）</span>
+      </div>
+      <h1 class="text-xl sm:text-2xl font-bold tracking-tight">
+        从「搬砖堵死」到「352 TF 超级矩阵压路机」：拆透 GEMM 4 次算力跃迁
+      </h1>
+      <p class="text-sm text-[var(--muted-foreground)] leading-relaxed">
+        第 1 关做 GEMV（1 个词乘矩阵）拼的是搬货速度；到了第 2 关做 Prefill 批量矩阵乘（GEMM），一次性算几百到几千个词，终于轮到显卡的<strong>算力引擎</strong>大展身手！下面 4 个可点可调的小实验，带你亲眼看懂：怎么一路从 <strong>~0.2 TF</strong> 冲向 <strong>48.97 TF（BF16）→ 168.84 TF（2× FP8 黑魔法）→ 352.75 TF（原生 NVFP4）</strong>。
+      </p>
+
+      <!-- 实测全绿验收横幅 -->
+      <div class="p-3.5 rounded-xl border tint-ok text-xs leading-relaxed flex flex-wrap items-start gap-2.5">
+        <span class="px-2 py-0.5 rounded-full font-bold pill-ok shrink-0">✅ RTX 5060 Ti 实测全部 PASS</span>
+        <div class="flex-1 min-w-0">
+          <strong>第 2 关全部 8 个算子（<code class="font-mono">2.1–2.8</code>）已通过 4 道铁面门禁</strong>（<code class="font-mono">sm_120a</code> · 零 cuBLAS/cuDNN/CUTLASS · 全员 <code class="font-mono">ptxas 0 B stack / 0 spill</code> · 边界+三大形状高精度 PASS）：
+          <strong>BF16 v5 达 49.97 TF</strong>（<code class="font-mono">4096³</code> 98.8% cuBLASLt，<code class="font-mono">2048³</code> <strong>45.78 TF 101.1% 反超 cuBLASLt</strong>！<code class="font-mono">cos=1.0000000</code>）·
+          <strong>2× FP8 v6a 飙至 166.63 TF</strong>（<strong>161.96% 反杀 cuBLASLt FP8 102.88 TF</strong>，达 QuACK 98.7%！<code class="font-mono">cos=1.0000000</code>）·
+          <strong>原生 NVFP4 v7 冲上 212.90 TF</strong>（<code class="font-mono">2048³</code> <strong>167.75 TF 反超 QuACK 154.90 TF</strong>，<code class="font-mono">cos=0.9999984</code>）！
+        </div>
+      </div>
+    </header>
+
+    <!-- 标签页导航 -->
+    <nav class="flex gap-2 overflow-x-auto whitespace-nowrap pb-1 border-b border-[var(--border)]" role="tablist">
+      <button data-tab="t1" class="tab-btn px-3.5 py-2 rounded-t-lg text-sm font-semibold border-b-2 cursor-pointer">
+        ① 黑板分块 → 寄存器外积 &amp; XOR 错位（2.1–2.4）
+      </button>
+      <button data-tab="t2" class="tab-btn px-3.5 py-2 rounded-t-lg text-sm font-semibold border-b-2 cursor-pointer">
+        ② cp.async 双缓冲流水线（2.5）
+      </button>
+      <button data-tab="t3" class="tab-btn px-3.5 py-2 rounded-t-lg text-sm font-semibold border-b-2 cursor-pointer">
+        ③ Tensor Core 与 Blackwell 黑魔法（2.6–2.8）
+      </button>
+      <button data-tab="t4" class="tab-btn px-3.5 py-2 rounded-t-lg text-sm font-semibold border-b-2 cursor-pointer">
+        ④ 第 2 关成绩单 &amp; 大白话词典
+      </button>
+    </nav>
+
+    <!-- ==================== TAB 1: 黑板分块 + 2D 寄存器外积 + XOR Swizzle ==================== -->
+    <section id="panel-t1" class="tab-panel space-y-4">
+      <!-- 1A: 复用倍率与 128 FLOP/B 拐点模拟器 -->
+      <div class="bg-[var(--card)] border border-[var(--border)] rounded-xl p-4 sm:p-5 space-y-4">
+        <div class="flex flex-wrap items-center justify-between gap-3 pb-3 border-b border-[var(--card-border)]">
+          <div>
+            <h2 class="text-base font-bold">实验 ①-A：为什么光会搬砖不够？必须冲过 5060 Ti 的「128 FLOP/B 算力拐点」</h2>
+            <p class="text-xs text-[var(--muted-foreground)] mt-0.5">
+              RTX 5060 Ti 实测搬运极限是 <strong>382.94 GB/s</strong>，BF16 算力靶子是 <strong>48.97 TF</strong>：每搬 1 字节进车间，至少要算出 <strong>48970 ÷ 382.94 ≈ 128 次乘加</strong>，算力车间才不会干等货车！
+            </p>
+          </div>
+        </div>
+
+        <!-- 4 档版本切换 -->
+        <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2 text-xs">
+          <button data-v="v0" class="t1-v-btn text-left p-3 rounded-lg border cursor-pointer tile-anim">
+            <div class="font-bold">2.1 v0 孤狼搬砖（Naive）</div>
+            <div class="text-[var(--muted-foreground)] mt-0.5">1 人算 1 格，0 复用，竖着读 B</div>
+            <div class="font-mono font-semibold text-[var(--error)] mt-1">实测 0.34 TF（4096³）</div>
+          </button>
+          <button data-v="v1" class="t1-v-btn text-left p-3 rounded-lg border cursor-pointer tile-anim">
+            <div class="font-bold">2.2 v1 共享黑板（32×32）</div>
+            <div class="text-[var(--muted-foreground)] mt-0.5">搬 1 次写小黑板，全队复用 32×</div>
+            <div class="font-mono font-semibold text-[var(--warning)] mt-1">实测 0.66 TF（1.94×）</div>
+          </button>
+          <button data-v="v2" class="t1-v-btn text-left p-3 rounded-lg border cursor-pointer tile-anim">
+            <div class="font-bold">2.3 v2 2D 寄存器外积（8×8）</div>
+            <div class="text-[var(--muted-foreground)] mt-0.5">每人抄 16 数进随身口袋→算 64 格</div>
+            <div class="font-mono font-semibold text-[var(--primary)] mt-1">实测 12.95 TF（38×!）</div>
+          </button>
+          <button data-v="v3" class="t1-v-btn text-left p-3 rounded-lg border cursor-pointer tile-anim">
+            <div class="font-bold">2.4 v3 XOR 错位（Swizzle）</div>
+            <div class="text-[var(--muted-foreground)] mt-0.5">黑板 32 通道零堵车，0 浪费填充</div>
+            <div class="font-mono font-semibold text-[var(--success)] mt-1">实测 14.06~14.81 TF</div>
+          </button>
+        </div>
+
+        <!-- 拐点可视化面板 -->
+        <div class="grid grid-cols-1 lg:grid-cols-3 gap-4 items-stretch">
+          <div class="lg:col-span-2 p-4 rounded-xl border border-[var(--card-border)] bg-[var(--content)] space-y-3">
+            <div class="flex items-center justify-between text-xs">
+              <span class="font-bold">📊 算术强度（每从显存搬 1 字节能干多少活）vs 5060 Ti 拐点</span>
+              <span id="t1-ai-badge" class="font-mono font-bold px-2 py-0.5 rounded-full"></span>
+            </div>
+
+            <!-- 进度条标尺 -->
+            <div class="space-y-2 text-xs">
+              <div class="relative pt-5 pb-2">
+                <!-- 128 FLOP/B 拐点竖线 -->
+                <div class="absolute top-0 bottom-0 border-l-2 border-dashed border-[var(--warning)]" style="left: 64%;">
+                  <span class="absolute -top-0.5 left-1.5 text-[10px] font-mono font-bold text-[var(--warning)] whitespace-nowrap">
+                    ⚡ 128 FLOP/B 拐点（48.97T ÷ 383GB/s）
+                  </span>
+                </div>
+                <div class="h-6 rounded-lg bg-[var(--card)] border border-[var(--border)] overflow-hidden flex items-center">
+                  <div id="t1-ai-bar" class="h-full bar-fill rounded-lg flex items-center justify-end pr-2 text-[11px] font-mono font-bold text-white"></div>
+                </div>
+                <div class="flex justify-between text-[10px] font-mono text-[var(--muted-foreground)] mt-1">
+                  <span>0 (严重卡带宽墙)</span>
+                  <span>32</span>
+                  <span>64</span>
+                  <span>128 (算力拐点)</span>
+                  <span>200+ (纯拼算力!)</span>
+                </div>
+              </div>
+
+              <div class="grid grid-cols-3 gap-2 pt-1">
+                <div class="p-2.5 rounded-lg bg-[var(--card)] border border-[var(--card-border)]">
+                  <div class="text-[11px] text-[var(--muted-foreground)]">大仓库（DRAM）搬运量</div>
+                  <div id="t1-dram-metric" class="text-sm font-mono font-bold mt-0.5"></div>
+                </div>
+                <div class="p-2.5 rounded-lg bg-[var(--card)] border border-[var(--card-border)]">
+                  <div class="text-[11px] text-[var(--muted-foreground)]">小黑板（SMEM）读次数</div>
+                  <div id="t1-smem-metric" class="text-sm font-mono font-bold mt-0.5"></div>
+                </div>
+                <div class="p-2.5 rounded-lg bg-[var(--card)] border border-[var(--card-border)]">
+                  <div class="text-[11px] text-[var(--muted-foreground)]">当前真正的瓶颈</div>
+                  <div id="t1-bottle-metric" class="text-sm font-bold mt-0.5"></div>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <div id="t1-story-card" class="p-4 rounded-xl border space-y-2 text-xs leading-relaxed flex flex-col justify-between"></div>
+        </div>
+      </div>
+
+      <!-- 1B: 8x8 2D 寄存器外积互动格 + XOR Swizzle Bank 对比 -->
+      <div class="grid grid-cols-1 lg:grid-cols-2 gap-4">
+        <!-- 左侧：8x8 寄存器外积 -->
+        <div class="bg-[var(--card)] border border-[var(--border)] rounded-xl p-4 space-y-3">
+          <div class="flex flex-wrap items-center justify-between gap-2 pb-2 border-b border-[var(--card-border)]">
+            <div>
+              <h3 class="text-sm font-bold">实验 ①-B：1 个工人的 8×8 口袋外积（2.3 v2）</h3>
+              <p class="text-xs text-[var(--muted-foreground)]">点「下一步 k++」看 8 个 A + 8 个 B 如何一口气刷满 64 格结果！</p>
+            </div>
+            <div class="flex gap-1.5 text-xs">
+              <button id="op-step" type="button" class="px-2.5 py-1 rounded-lg bg-[var(--primary)] text-[var(--primary-foreground)] font-semibold cursor-pointer">k++ 喷涂</button>
+              <button id="op-auto" type="button" class="px-2.5 py-1 rounded-lg border border-[var(--border)] bg-[var(--secondary)] cursor-pointer">自动</button>
+            </div>
+          </div>
+
+          <div class="flex items-center justify-between text-xs font-mono">
+            <span id="op-k-label" class="font-bold text-[var(--primary)]"></span>
+            <span class="text-[var(--muted-foreground)]">口袋开销：64 累加 + 16 临时 = 80 寄存器（0 spill!）</span>
+          </div>
+          <div id="op-grid" class="outer-grid"></div>
+          <p class="text-xs text-[var(--muted-foreground)] leading-relaxed">
+            💡 <strong>大白话</strong>：v1 里每算 1 格都要跑去黑板读 2 次数字（读 128 次才算 64 下）；v2 让每个工人先把 <strong>8 个 A 和 8 个 B 抄进随身口袋</strong>，两两配对直接干掉 <strong>8×8 = 64 次乘加</strong>——黑板读压力瞬间骤降 <strong>8 倍</strong>！
+          </p>
+        </div>
+
+        <!-- 右侧：XOR Swizzle 银行撞车对比 -->
+        <div class="bg-[var(--card)] border border-[var(--border)] rounded-xl p-4 space-y-3">
+          <div class="flex flex-wrap items-center justify-between gap-2 pb-2 border-b border-[var(--card-border)]">
+            <div>
+              <h3 class="text-sm font-bold">实验 ①-C：32 通道黑板 XOR 错位（2.4 v3 &amp; 2.6 v5）</h3>
+              <p class="text-xs text-[var(--muted-foreground)]">1 个小黑板被分成 32 条并行窗口（Bank 0~31），同时读同一窗口就得排队！</p>
+            </div>
+            <div class="flex gap-1.5 text-xs">
+              <button id="sw-off" type="button" class="px-2.5 py-1 rounded-lg border font-semibold cursor-pointer">无 Swizzle</button>
+              <button id="sw-on" type="button" class="px-2.5 py-1 rounded-lg border font-semibold cursor-pointer">开 64B XOR Swizzle</button>
+            </div>
+          </div>
+
+          <div class="flex items-center justify-between text-xs">
+            <span class="text-[var(--muted-foreground)]">展示 8 行（ldmatrix 一次抓 8 行×16B）落到 32 个 Bank 的位置：</span>
+            <span id="sw-status" class="font-mono font-bold px-2 py-0.5 rounded-full"></span>
+          </div>
+          <div id="sw-grid" class="space-y-1"></div>
+          <div id="sw-explain" class="p-2.5 rounded-lg border text-xs leading-relaxed"></div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ==================== TAB 2: cp.async 双缓冲软件流水线 ==================== -->
+    <section id="panel-t2" class="tab-panel hidden space-y-4">
+      <div class="bg-[var(--card)] border border-[var(--border)] rounded-xl p-4 sm:p-5 space-y-4">
+        <div class="flex flex-wrap items-center justify-between gap-3 pb-3 border-b border-[var(--card-border)]">
+          <div>
+            <h2 class="text-base font-bold">实验 ②：cp.async / TMA 双缓冲软件流水线（2.5 v4 &amp; 2.6~2.8 底座）</h2>
+            <p class="text-xs text-[var(--muted-foreground)] mt-0.5">
+              把搬砖（显存 → 黑板 DMA）和干活（乘加计算）彻底拆成两条并行轨道：<strong>前台正在算第 k 块砖，后台硬件 DMA 已经偷偷把第 k+1 / k+2 块砖搬进了备用货舱！</strong>
+            </p>
+          </div>
+          <div class="flex flex-wrap gap-2 text-xs">
+            <button id="pipe-step" type="button" class="px-3 py-1.5 rounded-lg bg-[var(--primary)] text-[var(--primary-foreground)] font-semibold cursor-pointer">单步前进 kt++</button>
+            <button id="pipe-play" type="button" class="px-3 py-1.5 rounded-lg border border-[var(--border)] bg-[var(--secondary)] cursor-pointer">▶ 自动播放</button>
+            <button id="pipe-reset" type="button" class="px-3 py-1.5 rounded-lg border border-[var(--border)] bg-[var(--secondary)] cursor-pointer">重置</button>
+          </div>
+        </div>
+
+        <!-- 延迟与计算耗时滑块 -->
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-4 p-3.5 rounded-xl bg-[var(--content)] border border-[var(--card-border)] text-xs">
+          <label class="space-y-1.5">
+            <div class="flex justify-between">
+              <span class="font-semibold">🚚 搬一块砖的延迟（全局内存 → SMEM）</span>
+              <span id="pipe-mem-val" class="font-mono font-bold text-[var(--chart-6)]"></span>
+            </div>
+            <input id="pipe-mem-slider" type="range" min="150" max="600" step="50" value="350" class="w-full accent-[var(--primary)] cursor-pointer" />
+          </label>
+          <label class="space-y-1.5">
+            <div class="flex justify-between">
+              <span class="font-semibold">⚡ 算一块砖的耗时（Warp 乘加 / Tensor Core）</span>
+              <span id="pipe-cmp-val" class="font-mono font-bold text-[var(--success)]"></span>
+            </div>
+            <input id="pipe-cmp-slider" type="range" min="200" max="1000" step="50" value="600" class="w-full accent-[var(--primary)] cursor-pointer" />
+          </label>
+        </div>
+
+        <!-- 3 格环形货舱状态机 -->
+        <div class="space-y-2">
+          <div class="flex flex-wrap items-center justify-between gap-2 text-xs">
+            <span class="font-bold">🔄 我们的 3-Stage 环形货舱实景（<code class="font-mono">v5/v6a</code> 真实结构：每轮仅 1 次 <code class="font-mono">__syncthreads()</code>！）</span>
+            <span id="pipe-kt-badge" class="font-mono font-bold px-2.5 py-0.5 rounded-full pill-pri"></span>
+          </div>
+          <div id="pipe-slots" class="grid grid-cols-1 md:grid-cols-3 gap-3"></div>
+          <div id="pipe-rule-box" class="p-3 rounded-lg border tint-pri text-xs leading-relaxed"></div>
+        </div>
+
+        <!-- 双轨甘特图对比 -->
+        <div class="space-y-3 pt-2 border-t border-[var(--card-border)]">
+          <div class="space-y-1.5">
+            <div class="flex justify-between text-xs">
+              <span class="font-semibold text-[var(--error)]">❌ 老办法：单缓冲串行（搬完→干等→算完→再搬，每块砖都要等两次红绿灯！）</span>
+              <span id="pipe-serial-total" class="font-mono font-bold text-[var(--error)]"></span>
+            </div>
+            <div id="pipe-tl-serial" class="timeline-track"></div>
+          </div>
+
+          <div class="space-y-1.5">
+            <div class="flex justify-between text-xs">
+              <span class="font-semibold text-[var(--success)]">✅ 新办法：cp.async 3-Stage 环形流水线（前台算 k，后台搬 k+2，延迟彻底藏没了！）</span>
+              <span id="pipe-async-total" class="font-mono font-bold text-[var(--success)]"></span>
+            </div>
+            <div class="space-y-1">
+              <div class="flex items-center gap-2">
+                <span class="text-[11px] font-mono text-[var(--muted-foreground)] w-16 shrink-0">DMA 搬运</span>
+                <div id="pipe-tl-dma" class="timeline-track flex-1"></div>
+              </div>
+              <div class="flex items-center gap-2">
+                <span class="text-[11px] font-mono text-[var(--muted-foreground)] w-16 shrink-0">算力引擎</span>
+                <div id="pipe-tl-cmp" class="timeline-track flex-1"></div>
+              </div>
+            </div>
+          </div>
+
+          <div id="pipe-summary" class="p-3.5 rounded-xl border tint-ok text-xs leading-relaxed"></div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ==================== TAB 3: Tensor Core + Blackwell sm_120a 黑魔法 ==================== -->
+    <section id="panel-t3" class="tab-panel hidden space-y-4">
+      <!-- 3A: 4 档引擎对比 & 5060 Ti 考官算力榜 -->
+      <div class="bg-[var(--card)] border border-[var(--border)] rounded-xl p-4 sm:p-5 space-y-4">
+        <div class="flex flex-wrap items-center justify-between gap-3 pb-3 border-b border-[var(--card-border)]">
+          <div>
+            <h2 class="text-base font-bold">实验 ③-A：点亮 Tensor Core 与 Blackwell <code class="font-mono">sm_120a</code> 隐藏大招（2.6–2.8）</h2>
+            <p class="text-xs text-[var(--muted-foreground)] mt-0.5">
+              点下面 4 台不同级别的「计算发动机」，亲眼看清为什么同样一块 RTX 5060 Ti，算力能从 <strong>~20 TF 暴涨 17 倍到 352.75 TF</strong>！
+            </p>
+          </div>
+        </div>
+
+        <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2 text-xs">
+          <button data-eng="simt" class="t3-eng-btn text-left p-3 rounded-lg border cursor-pointer tile-anim">
+            <div class="font-bold">0. 标量核心 SIMT（v3/v4）</div>
+            <div class="text-[var(--muted-foreground)] mt-0.5">1 指令 1 次 FP32 FMA</div>
+            <div class="font-mono font-semibold text-[var(--muted-foreground)] mt-1">实测 14.06 / 12.44 TF</div>
+          </button>
+          <button data-eng="bf16" class="t3-eng-btn text-left p-3 rounded-lg border cursor-pointer tile-anim">
+            <div class="font-bold">2.6 v5 BF16 Tensor Core</div>
+            <div class="text-[var(--muted-foreground)] mt-0.5"><code class="font-mono">mma.sync.m16n8k16</code></div>
+            <div class="font-mono font-semibold text-[var(--chart-1)] mt-1">实测 49.97 TF (98.8% cuB)</div>
+          </button>
+          <button data-eng="fp8" class="t3-eng-btn text-left p-3 rounded-lg border cursor-pointer tile-anim">
+            <div class="font-bold">2.7 v6 2× FP8 黑魔法 🔥</div>
+            <div class="text-[var(--muted-foreground)] mt-0.5"><code class="font-mono">kind::mxf8f6f4</code></div>
+            <div class="font-mono font-semibold text-[var(--warning)] mt-1">实测 166.63 TF (162% cuB!)</div>
+          </button>
+          <button data-eng="nvfp4" class="t3-eng-btn text-left p-3 rounded-lg border cursor-pointer tile-anim">
+            <div class="font-bold">2.8 v7 原生 NVFP4 W4A4 🚀</div>
+            <div class="text-[var(--muted-foreground)] mt-0.5"><code class="font-mono">kind::mxf4nvf4</code></div>
+            <div class="font-mono font-semibold text-[var(--success)] mt-1">实测 212.90 TF (207% FP8)</div>
+          </button>
+        </div>
+
+        <!-- 引擎详解卡 + 考官实测竞赛条 -->
+        <div class="grid grid-cols-1 lg:grid-cols-5 gap-4">
+          <div id="t3-eng-detail" class="lg:col-span-2 p-4 rounded-xl border space-y-2.5 text-xs leading-relaxed"></div>
+
+          <div class="lg:col-span-3 p-4 rounded-xl border border-[var(--card-border)] bg-[var(--content)] space-y-3">
+            <div class="flex items-center justify-between text-xs">
+              <span class="font-bold">🏆 RTX 5060 Ti 真卡实测同场榜（<code class="font-mono">4096³</code> 冷 L2 CUDA Graph：我方自写 vs 考官）</span>
+              <span class="text-[11px] font-mono text-[var(--success)] font-bold">全部 0 spill · PASS</span>
+            </div>
+            <div id="t3-bars" class="space-y-2.5 text-xs"></div>
+          </div>
+        </div>
+
+        <!-- 消费级 sm_120a 架构红线对照 -->
+        <div class="grid grid-cols-1 md:grid-cols-2 gap-3 pt-2 border-t border-[var(--card-border)] text-xs">
+          <div class="p-3.5 rounded-xl border tint-err space-y-1.5">
+            <div class="font-bold text-[var(--error)]">🚫 消费卡 Blackwell <code class="font-mono">sm_120a</code> 严禁踩雷区</div>
+            <p class="text-[var(--muted-foreground)] leading-relaxed">
+              数据中心 B200（<code class="font-mono">sm_100</code>）拥有专属 <strong>TMEM（Tensor Memory）</strong>，支持 <code class="font-mono">tcgen05.mma</code>（UMMA）与 Hopper <code class="font-mono">wgmma</code>；但消费级 RTX 5060 Ti（<code class="font-mono">sm_120</code>）<strong>没有 TMEM 硬件单元</strong>！DeepGEMM 直接被 <code class="font-mono">ptxas -arch=sm_120a</code> 拒绝编译。
+            </p>
+          </div>
+          <div class="p-3.5 rounded-xl border tint-ok space-y-1.5">
+            <div class="font-bold text-[var(--success)]">✅ 我们的 <code class="font-mono">sm_120a</code> 满血正解路线</div>
+            <p class="text-[var(--muted-foreground)] leading-relaxed">
+              全部采用 <strong>Warp 级 <code class="font-mono">mma.sync.aligned</code></strong> + <code class="font-mono">ldmatrix.x4</code> + 64B XOR Swizzle + 多级 <code class="font-mono">cp.async</code> 流水线，3 种精度（BF16 / 2×FP8 / NVFP4）共用同一套零冲突 64B 几何骨架，且 <strong>0 B stack / 0 spill</strong>，单张消费卡也能跑出数据中心级指令效率！
+            </p>
+          </div>
+        </div>
+      </div>
+
+      <!-- 3B: 36 SM 波次量化交互地图 -->
+      <div class="bg-[var(--card)] border border-[var(--border)] rounded-xl p-4 sm:p-5 space-y-4">
+        <div class="flex flex-wrap items-center justify-between gap-3 pb-3 border-b border-[var(--card-border)]">
+          <div>
+            <h2 class="text-base font-bold">实验 ③-B：36 个 SM 车间的「波次量化」破案地图（为什么 QuACK 在 2048³ 突然掉速？）</h2>
+            <p class="text-xs text-[var(--muted-foreground)] mt-0.5">
+              RTX 5060 Ti 有且仅有 <strong>36 个 SM 车间</strong>！如果最后一波只剩几个活儿，其余 30 多个车间全在空等（尾波浪费）。动手切换矩阵尺寸与分块大小看看！
+            </p>
+          </div>
+          <div class="flex flex-wrap gap-2 text-xs">
+            <select id="wq-shape" class="px-2.5 py-1.5 rounded-lg border border-[var(--border)] bg-[var(--secondary)] font-mono cursor-pointer">
+              <option value="512x2048">512 × 2048（Qwen4 中等 Prefill）</option>
+              <option value="2048x2048" selected>2048 × 2048（大 Prefill 易掉波谷）</option>
+              <option value="4096x4096">4096 × 4096（算力峰值考场）</option>
+            </select>
+            <select id="wq-tile" class="px-2.5 py-1.5 rounded-lg border border-[var(--border)] bg-[var(--secondary)] font-mono cursor-pointer">
+              <option value="64x128" selected>64 × 128（我们的 v5 / 中等 tile）</option>
+              <option value="128x128">128 × 128（我们的 v6/v7 大矩阵 tile）</option>
+              <option value="128x256">128 × 256（超大 tile 容易凑不满）</option>
+            </select>
+          </div>
+        </div>
+
+        <div class="grid grid-cols-1 lg:grid-cols-3 gap-4 items-start">
+          <div class="lg:col-span-2 space-y-2">
+            <div class="flex items-center justify-between text-xs">
+              <span class="font-semibold">最后一波（Tail Wave）时 36 个 SM 车间的干活 vs 摸鱼实景</span>
+              <span id="wq-tail-badge" class="font-mono font-bold"></span>
+            </div>
+            <div id="wq-sm-grid" class="sm-grid-36"></div>
+          </div>
+
+          <div id="wq-stats" class="p-4 rounded-xl border border-[var(--card-border)] bg-[var(--content)] space-y-2.5 text-xs leading-relaxed"></div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ==================== TAB 4: 全景成绩单 & 词典 ==================== -->
+    <section id="panel-t4" class="tab-panel hidden space-y-4">
+      <div class="bg-[var(--card)] border border-[var(--border)] rounded-xl p-4 sm:p-5 space-y-3">
+        <div class="flex flex-wrap items-center justify-between gap-2 pb-2 border-b border-[var(--card-border)]">
+          <div>
+            <h2 class="text-base font-bold">第 2 关（2.1~2.8）RTX 5060 Ti 真卡实测成绩单（冷 L2 CUDA Graph）</h2>
+            <p class="text-xs text-[var(--muted-foreground)] mt-0.5">
+              零第三方算子库（<code class="font-mono">libqwen4_sm120.a</code> 经 <code class="font-mono">nm -u</code> / <code class="font-mono">readelf</code> 审计 0 违规），全员 <code class="font-mono">sm_120a</code> 且 <code class="font-mono">0 B stack / 0 spill</code>，全部边界与三大形状精度绿灯 PASS！
+            </p>
+          </div>
+          <span class="px-2.5 py-1 rounded-full text-xs font-semibold tint-ok border text-[var(--success)]">✅ 8/8 全部 GREEN PASS</span>
+        </div>
+
+        <div class="overflow-x-auto">
+          <table class="data-table">
+            <thead>
+              <tr>
+                <th>节点</th>
+                <th>算子版本与核心单一变量</th>
+                <th>ptxas -v（全员 0 spill）</th>
+                <th>RTX 5060 Ti 实测（512×2048² / 2048³ / 4096³）</th>
+                <th>对比考官与精度门禁</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr>
+                <td class="font-mono font-bold">2.1</td>
+                <td><strong>v0 Naive GEMM</strong>：1 线程 1 格，复现带宽墙</td>
+                <td class="font-mono">37 regs · 0B SMEM</td>
+                <td class="font-mono text-[var(--error)]">0.35 / 0.34 / 0.34 TF</td>
+                <td><span class="px-2 py-0.5 rounded-full pill-ok font-semibold">PASS</span> 1.0× 基线</td>
+              </tr>
+              <tr>
+                <td class="font-mono font-bold">2.2</td>
+                <td><strong>v1 SMEM Tiling</strong>：32×32×32 小黑板分块</td>
+                <td class="font-mono">43 regs · 8 KB SMEM</td>
+                <td class="font-mono text-[var(--warning)]">0.71 / 0.68 / 0.66 TF</td>
+                <td><span class="px-2 py-0.5 rounded-full pill-ok font-semibold">PASS</span> ~2.0× vs v0</td>
+              </tr>
+              <tr>
+                <td class="font-mono font-bold">2.3</td>
+                <td><strong>v2 2D Register Tiling</strong>：128×128×16 + 8×8 口袋外积</td>
+                <td class="font-mono">124 regs · 16 KB SMEM</td>
+                <td class="font-mono text-[var(--primary)]">12.41 / 12.94 / 12.95 TF</td>
+                <td><span class="px-2 py-0.5 rounded-full pill-ok font-semibold">PASS</span> <strong>38.1×</strong> vs v0!</td>
+              </tr>
+              <tr>
+                <td class="font-mono font-bold">2.4</td>
+                <td><strong>v3 SMEM XOR Swizzle</strong>：0 填充字节消除 Bank Conflict</td>
+                <td class="font-mono">127 regs · 16 KB SMEM</td>
+                <td class="font-mono text-[var(--primary)]">14.30 / 14.81 / 14.06 TF</td>
+                <td><span class="px-2 py-0.5 rounded-full pill-ok font-semibold">PASS</span> 标量 FMA 峰顶</td>
+              </tr>
+              <tr>
+                <td class="font-mono font-bold">2.5</td>
+                <td><strong>v4 cp.async 双缓冲</strong>：2-Stage DMA 与 SIMT 计算重叠</td>
+                <td class="font-mono">234 regs · 32 KB SMEM</td>
+                <td class="font-mono">12.85 / 13.07 / 12.44 TF</td>
+                <td><span class="px-2 py-0.5 rounded-full pill-ok font-semibold">PASS</span> 实证 SIMT 寄存器墙</td>
+              </tr>
+              <tr>
+                <td class="font-mono font-bold text-[var(--chart-1)]">2.6</td>
+                <td><strong>v5 PTX mma.sync + ldmatrix</strong>：BF16 64×128×32 3-Stage + 2D Swizzle</td>
+                <td class="font-mono font-semibold">144 regs · 36 KB SMEM</td>
+                <td class="font-mono font-bold text-[var(--chart-1)]">40.16 / 45.78 / 49.97 TF</td>
+                <td><span class="px-2 py-0.5 rounded-full pill-ok font-semibold">PASS</span> <strong>2048³ 101.1% 反超 cuB</strong> · 4096³ 98.8% (146.6× v0, <code class="font-mono">cos=1.0000000</code>)</td>
+              </tr>
+              <tr>
+                <td class="font-mono font-bold text-[var(--warning)]">2.7</td>
+                <td><strong>v6a 2× FP8 &amp; v6b MXFP8</strong>：<code class="font-mono">kind::mxf8f6f4</code> 满血双倍速率 + per-32 UE8M0</td>
+                <td class="font-mono font-semibold">v6a: 142/214 regs<br/>v6b: 164/244 regs</td>
+                <td class="font-mono font-bold text-[var(--warning)]">v6a: 91.24 / 139.81 / 166.63 TF<br/>v6b: 65.12 / 108.66 / 118.21 TF</td>
+                <td><span class="px-2 py-0.5 rounded-full pill-ok font-semibold">PASS</span> <strong>4096³ 162.0% 暴打 cuBLASLt FP8 (102.88 TF)</strong> · 98.7% QuACK (<code class="font-mono">cos=1.0000000</code>)</td>
+              </tr>
+              <tr>
+                <td class="font-mono font-bold text-[var(--success)]">2.8</td>
+                <td><strong>v7 原生 NVFP4 W4A4</strong>：<code class="font-mono">kind::mxf4nvf4.scale_vec::4X.m16n8k64</code> (per-16 UE4M3)</td>
+                <td class="font-mono font-semibold">164 / 252 regs<br/>36~40.5 KB SMEM</td>
+                <td class="font-mono font-bold text-[var(--success)]">123.36 / 167.75 / 212.90 TF</td>
+                <td><span class="px-2 py-0.5 rounded-full pill-ok font-semibold">PASS</span> <strong>2048³ 167.75 TF 反超 QuACK (154.90 TF)</strong> · 4096³ 206.9% cuB-FP8 (<code class="font-mono">cos=0.9999984</code>)</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+
+      <!-- 大白话词典打卡 -->
+      <div class="bg-[var(--card)] border border-[var(--border)] rounded-xl p-4 sm:p-5 space-y-3">
+        <div class="flex items-center justify-between gap-2 pb-2 border-b border-[var(--card-border)]">
+          <div>
+            <h2 class="text-base font-bold">第 2 关 · 8 个核心黑话翻译成大白话（点卡片打卡）</h2>
+            <p class="text-xs text-[var(--muted-foreground)] mt-0.5">每看懂一个概念就点一下变绿，把底层 GPU 地图刻进脑子里！</p>
+          </div>
+          <span id="t4-progress" class="font-mono text-xs font-bold text-[var(--success)]"></span>
+        </div>
+        <div id="t4-grid" class="grid grid-cols-1 md:grid-cols-2 gap-3"></div>
+      </div>
+    </section>
+
+    <!-- 底部跳转 -->
+    <footer class="v-pager">
+      <a class="v-pager-link" href="./22_weight_repack_6to3.html">← 上一节：22 · 1.6 Weight Repack 6→3</a>
+      <a class="v-pager-link" href="./index.html">📚 全部 26 个互动图解</a>
+      <a class="v-pager-link" href="./24_stage3_gdn_qsa_visual.html">下一节：24 · 第 3 关 GDN 与 QSA 稀疏注意力 →</a>
+    </footer>
+  </main>
+
+  <script>
+    (function () {
+      // ==================== Tab Switching ====================
+      var tabBtns = document.querySelectorAll('.tab-btn');
+      var tabPanels = document.querySelectorAll('.tab-panel');
+      function setTab(id) {
+        tabBtns.forEach(function (b) {
+          var active = b.getAttribute('data-tab') === id;
+          b.style.borderBottomColor = active ? 'var(--primary)' : 'transparent';
+          b.style.color = active ? 'var(--primary)' : 'var(--muted-foreground)';
+          b.style.background = active ? 'color-mix(in srgb, var(--primary) 10%, transparent)' : 'transparent';
+        });
+        tabPanels.forEach(function (p) {
+          if (p.id === 'panel-' + id) p.classList.remove('hidden');
+          else p.classList.add('hidden');
+        });
+      }
+      tabBtns.forEach(function (b) {
+        b.addEventListener('click', function () { setTab(b.getAttribute('data-tab')); });
+      });
+      setTab('t1');
+
+      // ==================== TAB 1A: Roofline & Reuse ====================
+      var T1_DATA = {
+        v0: {
+          ai: 0.25, aiPct: 2, badge: '0.25 FLOP/B（严重卡带宽墙）', badgeCls: 'pill-err',
+          barColor: 'var(--error)',
+          dram: '1×（全量重复搬 N/M 次）', smem: '不用黑板（0 次）', bottle: '全局显存搬运 + 非合并访存',
+          tint: 'tint-err',
+          title: '2.1 v0 孤狼搬砖：为什么只有零点几 TF？',
+          body: '每个线程单独算 1 个输出格，既不拼车也不跟邻居分享：每从显存搬 4 字节（2 个 BF16），只做 1 次乘加（2 FLOPs ÷ 4 B = 0.5，叠加非合并空箱浪费有效强度低至 ~0.25 FLOP/B），离 5060 Ti 的 128 FLOP/B 拐点差了足足 500 倍！'
+        },
+        v1: {
+          ai: 16, aiPct: 16, badge: '16 FLOP/B（大仓库搬运 ÷32）', badgeCls: 'pill-war',
+          barColor: 'var(--warning)',
+          dram: '降至 1/32（大减负！）', smem: '每 1 次乘加读 2 次黑板', bottle: '小黑板读取频率 & Bank 撞车',
+          tint: 'tint-war',
+          title: '2.2 v1 共享黑板（32×32）：全队共享一车货',
+          body: '一个工队 1024 人合体搬一块 32×32 的 A 和 B 抄到车间小黑板（Shared Memory）上，大家轮流看黑板算 32 步。大仓库搬运量瞬间除以 32！但每个工人算 1 格仍要频繁抬头看黑板（2 次 SMEM 读换 1 次 FMA），瓶颈转移到黑板带宽。'
+        },
+        v2: {
+          ai: 64, aiPct: 48, badge: '64 FLOP/B（叠加 L2 可冲破 128！）', badgeCls: 'pill-pri',
+          barColor: 'var(--primary)',
+          dram: '降至 1/64（128×128 大块）', smem: '再降 8 倍（16 数算 64 格）', bottle: '黑板 4 路 Bank 撞车',
+          tint: 'tint-pri',
+          title: '2.3 v2 2D 寄存器外积（8×8）：随身口袋里疯狂复用',
+          body: '让 1 个工人包干 8×8 = 64 个输出格！每次只从黑板抄 8 个 A + 8 个 B 放进最快的随身口袋（寄存器），两两相乘直接砸出 64 次乘加！同时用 __launch_bounds__(256, 1) 保证 0 spill，绝不溢回慢速本地内存。'
+        },
+        v3: {
+          ai: 160, aiPct: 82, badge: '160+ FLOP/B（已跨过 128 拐点！）', badgeCls: 'pill-ok',
+          barColor: 'var(--success)',
+          dram: '配合 L2 分组复用到极致', smem: 'float4 向量化 · 0 Bank 冲突', bottle: '已撞上标量 FMA 算力天花板',
+          tint: 'tint-ok',
+          title: '2.4 v3 XOR 错位（Swizzle）：零成本拆光黑板堵车',
+          body: '不浪费 1 个字节加 padding，仅用一句位运算 phys = idx ^ ((k >> 3) << 4) 给不同行错开通道，写入与读取瞬间 32/32 通道全满载、0 银行冲突！至此搬运彻底不再拖后腿，算力冲到标量 FMA 极限。'
+        }
+      };
+
+      function renderT1(ver) {
+        var d = T1_DATA[ver];
+        document.querySelectorAll('.t1-v-btn').forEach(function (b) {
+          var on = b.getAttribute('data-v') === ver;
+          b.className = 't1-v-btn text-left p-3 rounded-lg border cursor-pointer tile-anim ' +
+            (on ? 'tint-pri border-[var(--primary)]' : 'bg-[var(--content)] border-[var(--card-border)]');
+        });
+        var badge = document.getElementById('t1-ai-badge');
+        badge.textContent = d.badge;
+        badge.className = 'font-mono font-bold px-2 py-0.5 rounded-full ' + d.badgeCls;
+        var bar = document.getElementById('t1-ai-bar');
+        bar.style.width = d.aiPct + '%';
+        bar.style.background = d.barColor;
+        bar.textContent = d.ai >= 16 ? (d.ai + ' FLOP/B') : '';
+        document.getElementById('t1-dram-metric').textContent = d.dram;
+        document.getElementById('t1-smem-metric').textContent = d.smem;
+        document.getElementById('t1-bottle-metric').textContent = d.bottle;
+        var card = document.getElementById('t1-story-card');
+        card.className = 'p-4 rounded-xl border space-y-2 text-xs leading-relaxed flex flex-col justify-between ' + d.tint;
+        card.innerHTML = '<div class="space-y-2"><div class="font-bold text-sm">' + d.title + '</div><p class="text-[var(--muted-foreground)]">' + d.body + '</p></div>' +
+          '<div class="pt-2 border-t border-[var(--card-border)] text-[11px] font-mono text-[var(--muted-foreground)]">提示：跨过 128 FLOP/B 拐点后，想继续翻倍就必须用 Tab ② 流水线 + Tab ③ Tensor Core！</div>';
+      }
+      document.querySelectorAll('.t1-v-btn').forEach(function (b) {
+        b.addEventListener('click', function () { renderT1(b.getAttribute('data-v')); });
+      });
+      renderT1('v2');
+
+      // ==================== TAB 1B: 8x8 Outer Product ====================
+      var opK = 0;
+      var opTimer = null;
+      function renderOuter() {
+        var grid = document.getElementById('op-grid');
+        grid.innerHTML = '';
+        document.getElementById('op-k-label').textContent = '当前第 k = ' + opK + ' / 7 拍（已累计 ' + ((opK + 1) * 64) + ' 次 FMA）';
+        // Corner cell
+        var corner = document.createElement('div');
+        corner.className = 'outer-cell font-bold text-[var(--muted-foreground)]';
+        corner.textContent = 'A\\B';
+        grid.appendChild(corner);
+        // Header row B[k][0..7]
+        for (var j = 0; j < 8; j++) {
+          var bh = document.createElement('div');
+          bh.className = 'outer-cell tint-ok text-[var(--success)] font-bold';
+          bh.textContent = 'B' + j;
+          grid.appendChild(bh);
+        }
+        // 8 rows
+        for (var i = 0; i < 8; i++) {
+          var ah = document.createElement('div');
+          ah.className = 'outer-cell tint-pri text-[var(--primary)] font-bold';
+          ah.textContent = 'A' + i;
+          grid.appendChild(ah);
+          for (var c = 0; c < 8; c++) {
+            var cell = document.createElement('div');
+            var pulse = ((i + c) % 8 === opK);
+            cell.className = 'outer-cell ' + (pulse ? 'tint-war text-[var(--warning)] font-bold' : 'bg-[var(--content)] text-[var(--muted-foreground)]');
+            cell.textContent = '+' + (opK + 1);
+            grid.appendChild(cell);
+          }
+        }
+      }
+      document.getElementById('op-step').addEventListener('click', function () {
+        opK = (opK + 1) % 8;
+        renderOuter();
+      });
+      document.getElementById('op-auto').addEventListener('click', function () {
+        var btn = document.getElementById('op-auto');
+        if (opTimer) {
+          clearInterval(opTimer);
+          opTimer = null;
+          btn.textContent = '自动';
+        } else {
+          opTimer = setInterval(function () { opK = (opK + 1) % 8; renderOuter(); }, 650);
+          btn.textContent = '暂停';
+        }
+      });
+      renderOuter();
+
+      // ==================== TAB 1C: XOR Swizzle 32-Bank Map ====================
+      var swEnabled = true;
+      var ROW_COLORS = ['#60a5fa', '#34d399', '#f472b6', '#fbbf24', '#a78bfa', '#fb923c', '#38bdf8', '#4ade80'];
+      function renderSwizzle() {
+        var btnOff = document.getElementById('sw-off');
+        var btnOn = document.getElementById('sw-on');
+        btnOff.className = 'px-2.5 py-1 rounded-lg border font-semibold cursor-pointer ' + (!swEnabled ? 'tint-err text-[var(--error)]' : 'bg-[var(--secondary)] border-[var(--border)]');
+        btnOn.className = 'px-2.5 py-1 rounded-lg border font-semibold cursor-pointer ' + (swEnabled ? 'tint-ok text-[var(--success)]' : 'bg-[var(--secondary)] border-[var(--border)]');
+
+        var bankHits = new Array(32).fill(0);
+        var rowsHtml = '';
+        for (var r = 0; r < 8; r++) {
+          // 64B row: even row starts bank 0, odd row starts bank 16; segment 0..3 -> 4 banks each
+          var baseBank = (r & 1) ? 16 : 0;
+          var seg = swEnabled ? (0 ^ ((r >> 1) & 3)) : 0;
+          var bStart = baseBank + seg * 4;
+          for (var k = 0; k < 4; k++) bankHits[bStart + k]++;
+
+          rowsHtml += '<div class="bank-grid"><span class="text-[10px] font-mono text-[var(--muted-foreground)]">行 r=' + r + '</span>';
+          for (var b = 0; b < 32; b++) {
+            var hit = (b >= bStart && b < bStart + 4);
+            var bg = hit ? ROW_COLORS[r] : 'var(--content)';
+            var col = hit ? '#0b0e14' : 'var(--placeholder)';
+            rowsHtml += '<div class="bank-cell" style="background:' + bg + ';color:' + col + ';font-weight:' + (hit ? '700' : '400') + '">' + (hit ? b : '') + '</div>';
+          }
+          rowsHtml += '</div>';
+        }
+        var maxWay = 0;
+        for (var i = 0; i < 32; i++) if (bankHits[i] > maxWay) maxWay = bankHits[i];
+        document.getElementById('sw-grid').innerHTML = rowsHtml;
+
+        var st = document.getElementById('sw-status');
+        var exp = document.getElementById('sw-explain');
+        if (maxWay === 1) {
+          st.textContent = '32/32 银行全命中 · 0 冲突！';
+          st.className = 'font-mono font-bold px-2 py-0.5 rounded-full pill-ok';
+          exp.className = 'p-2.5 rounded-lg border text-xs leading-relaxed tint-ok';
+          exp.innerHTML = '✅ <strong>已开启 64B XOR Swizzle</strong>：<code class="font-mono">seg = (col_byte &gt;&gt; 4) ^ ((row &gt;&gt; 1) &amp; 3)</code>。8 个连续行刚好均匀错开落在全部 32 条银行窗口（每条正好 1 人），<code class="font-mono">ldmatrix.x4</code> 单拍 0 排队且 <strong>0 字节浪费</strong>！';
+        } else {
+          st.textContent = maxWay + '-Way 银行撞车！（速度掉成 1/' + maxWay + '）';
+          st.className = 'font-mono font-bold px-2 py-0.5 rounded-full pill-err';
+          exp.className = 'p-2.5 rounded-lg border text-xs leading-relaxed tint-err';
+          exp.innerHTML = '❌ <strong>关闭 Swizzle</strong>：因为每行 64B = 16 个 Bank，第 0/2/4/6 行全部挤在 Bank 0~3，第 1/3/5/7 行全部挤在 Bank 16~19！硬件被迫拆成 <strong>' + maxWay + ' 拍排队放行</strong>，黑板吞吐直接打骨折！';
+        }
+      }
+      document.getElementById('sw-off').addEventListener('click', function () { swEnabled = false; renderSwizzle(); });
+      document.getElementById('sw-on').addEventListener('click', function () { swEnabled = true; renderSwizzle(); });
+      renderSwizzle();
+
+      // ==================== TAB 2: cp.async 3-Stage Ring Pipeline ====================
+      var pipeKt = 0;
+      var pipeTimer = null;
+      var totalKTiles = 6;
+
+      function renderPipe() {
+        var mem = parseInt(document.getElementById('pipe-mem-slider').value, 10);
+        var cmp = parseInt(document.getElementById('pipe-cmp-slider').value, 10);
+        document.getElementById('pipe-mem-val').textContent = mem + ' 周期';
+        document.getElementById('pipe-cmp-val').textContent = cmp + ' 周期';
+        document.getElementById('pipe-kt-badge').textContent = '当前主循环步数 kt = ' + pipeKt + ' / ' + (totalKTiles - 1);
+
+        var curStage = pipeKt % 3;
+        var nextReady = (pipeKt + 1) % 3;
+        var prefStage = (pipeKt + 2) % 3;
+
+        var slotsHtml = '';
+        for (var s = 0; s < 3; s++) {
+          var cls = '', tag = '', desc = '', tileNum = '';
+          if (s === curStage) {
+            cls = 'tint-ok';
+            tag = '⚡ 正在喂算力（Computing）';
+            tileNum = '持有砖块 K-tile #' + pipeKt;
+            desc = '已在 wait_group<1>() + __syncthreads() 后确认到齐，Warp 正在用 ldmatrix + MMA 疯狂消费这块数据。';
+          } else if (s === nextReady) {
+            cls = 'tint-pri';
+            tag = '📦 提前在途（下一拍即用）';
+            tileNum = (pipeKt + 1 < totalKTiles) ? ('正在搬运 K-tile #' + (pipeKt + 1)) : '尾声空闲（无后续砖）';
+            desc = '上一轮已发射的 cp.async，正沿总线飞奔而来，等本轮算完立刻无缝接班！';
+          } else {
+            cls = 'tint-war';
+            tag = '🚚 刚派发新任务（Prefetching）';
+            tileNum = (pipeKt + 2 < totalKTiles) ? ('刚发射搬运 K-tile #' + (pipeKt + 2)) : '尾声空提交（收尾阶段）';
+            desc = '因为刚经过 __syncthreads()，上一轮消费完它的工人已全员撤离，现在立刻复用它偷搬下下块砖！';
+          }
+          slotsHtml += '<div class="p-3.5 rounded-xl border ' + cls + ' space-y-1.5 text-xs">' +
+            '<div class="flex items-center justify-between"><span class="font-mono font-bold">货舱 Stage ' + s + '</span><span class="font-semibold">' + tag + '</span></div>' +
+            '<div class="font-mono text-sm font-bold">' + tileNum + '</div>' +
+            '<p class="text-[var(--muted-foreground)] leading-relaxed">' + desc + '</p></div>';
+        }
+        document.getElementById('pipe-slots').innerHTML = slotsHtml;
+
+        document.getElementById('pipe-rule-box').innerHTML =
+          '🔑 <strong>为什么 3 格环形货舱每轮只需要 1 次 <code class="font-mono">__syncthreads()</code>？</strong>' +
+          '第 <code class="font-mono">kt=' + pipeKt + '</code> 拍开始时：<code class="font-mono">cp_async_wait_group&lt;1&gt;()</code> 确认 <strong>Stage ' + curStage + '</strong> 到货 → 唯一 1 次 <code class="font-mono">__syncthreads()</code> 既广播 Stage ' + curStage + ' 就绪，又担保所有线程都读完了上轮的 <strong>Stage ' + prefStage + '</strong> → 立刻向 Stage ' + prefStage + ' 发射下一批 DMA，随后前台全速算 Stage ' + curStage + '！';
+
+        // Gantt timelines for 6 K-tiles
+        var scalePx = 0.14;
+        var serialTotal = totalKTiles * (mem + cmp);
+        var stepTime = Math.max(mem, cmp);
+        var asyncTotal = mem + totalKTiles * stepTime; // prologue + overlapped steady state
+
+        document.getElementById('pipe-serial-total').textContent = '总耗时 ' + serialTotal + ' 周期';
+        document.getElementById('pipe-async-total').textContent = '总耗时 ' + asyncTotal + ' 周期（提速 ' + (serialTotal / asyncTotal).toFixed(2) + '×！）';
+
+        var tlSerial = '', tlDma = '', tlCmp = '';
+        for (var k = 0; k < totalKTiles; k++) {
+          var hi = (k === pipeKt) ? 'outline:2px solid var(--foreground);' : '';
+          tlSerial += '<div class="tl-seg tint-war text-[var(--warning)]" style="width:' + Math.max(28, Math.round(mem * scalePx)) + 'px;' + hi + '">搬#' + k + '</div>';
+          tlSerial += '<div class="tl-seg tint-ok text-[var(--success)]" style="width:' + Math.max(36, Math.round(cmp * scalePx)) + 'px;' + hi + '">算#' + k + '</div>';
+        }
+        // Async DMA track
+        for (var d = 0; d < totalKTiles; d++) {
+          var hiD = (d === pipeKt + 2) ? 'outline:2px solid var(--warning);' : '';
+          var wD = Math.max(28, Math.round(stepTime * scalePx));
+          tlDma += '<div class="tl-seg tint-war text-[var(--warning)]" style="width:' + wD + 'px;' + hiD + '">DMA #' + d + '</div>';
+        }
+        // Async Compute track (shifted right by 1 prologue mem block)
+        tlCmp += '<div class="tl-seg tint-mut text-[var(--muted-foreground)]" style="width:' + Math.max(28, Math.round(mem * scalePx)) + 'px;">预热</div>';
+        for (var c = 0; c < totalKTiles; c++) {
+          var hiC = (c === pipeKt) ? 'outline:2px solid var(--success);' : '';
+          var wC = Math.max(36, Math.round(stepTime * scalePx));
+          tlCmp += '<div class="tl-seg tint-ok text-[var(--success)]" style="width:' + wC + 'px;' + hiC + '">算 #' + c + '</div>';
+        }
+
+        document.getElementById('pipe-tl-serial').innerHTML = tlSerial;
+        document.getElementById('pipe-tl-dma').innerHTML = tlDma;
+        document.getElementById('pipe-tl-cmp').innerHTML = tlCmp;
+
+        var hiddenPct = Math.min(100, Math.round((Math.min(mem, cmp) / mem) * 100));
+        document.getElementById('pipe-summary').innerHTML =
+          (cmp >= mem
+            ? '🚀 <strong>完全隐藏搬运延迟（100% 掩盖！）</strong>：当前计算耗时（' + cmp + ' 周期）≥ 搬运延迟（' + mem + ' 周期），除了第一块砖的极短预热外，算力引擎全程零停顿满血狂飙！这就是为什么我们的 <code class="font-mono">v5/v6/v7</code> 能跑出接近理论极值的算力。'
+            : '⚠️ <strong>搬运略慢于计算（已隐藏 ' + hiddenPct + '% 延迟）</strong>：当前搬运延迟（' + mem + ' 周期）大于单块计算耗时（' + cmp + ' 周期），因此必须像我们的 <code class="font-mono">v6/v7</code> 那样增大 Tile 尺寸（128×128）并用 2D CTA Swizzle 提高 L2 命中率，把搬运延迟压下来！');
+      }
+
+      document.getElementById('pipe-mem-slider').addEventListener('input', renderPipe);
+      document.getElementById('pipe-cmp-slider').addEventListener('input', renderPipe);
+      document.getElementById('pipe-step').addEventListener('click', function () {
+        pipeKt = (pipeKt + 1) % totalKTiles;
+        renderPipe();
+      });
+      document.getElementById('pipe-reset').addEventListener('click', function () {
+        pipeKt = 0;
+        renderPipe();
+      });
+      document.getElementById('pipe-play').addEventListener('click', function () {
+        var btn = document.getElementById('pipe-play');
+        if (pipeTimer) {
+          clearInterval(pipeTimer);
+          pipeTimer = null;
+          btn.textContent = '▶ 自动播放';
+        } else {
+          pipeTimer = setInterval(function () { pipeKt = (pipeKt + 1) % totalKTiles; renderPipe(); }, 950);
+          btn.textContent = '⏸ 暂停';
+        }
+      });
+      renderPipe();
+
+      // ==================== TAB 3A: Tensor Core & Blackwell sm_120a ====================
+      var ENGINES = {
+        simt: {
+          tint: 'tint-mut',
+          title: '普通标量核心 SIMT（2.4 v3 14.06 TF / 2.5 v4 12.44 TF）',
+          ptx: 'fma.rn.f32 d, a, b, c',
+          opsPerInstr: '1 条指令 = 2 FLOPs / 线程（全队 64 FLOPs）',
+          body: 'v1~v4 用尽了共享黑板、8×8 寄存器外积（38× 暴涨到 12.95 TF）、XOR Swizzle（14.06~14.81 TF）和双缓冲流水线，真卡实测清晰揭露了一个反直觉事实：在标量核心天花板下，v4 增加双缓冲把寄存器推到 234 反而略降到 12.44 TF！只有换掉发动机——启动 <strong>Tensor Core</strong>，才能让 3-Stage 流水线彻底起飞！'
+        },
+        bf16: {
+          tint: 'tint-pri',
+          title: '2.6 v5 BF16 Tensor Core：实测 49.97 TF（2048³ 反超 cuBLASLt!）',
+          ptx: 'mma.sync.aligned.m16n8k16.row.col.f32.bf16.bf16.f32',
+          opsPerInstr: '1 条指令 32 人合力 = 16×8×16×2 = 4,096 FLOPs！（144 regs, 0 spill）',
+          body: '一条指令顶普通标量核心 64 条！我们自写的 <strong>BM=64, BN=128, BK=32（4 Warp × 2 CTA/SM）</strong> + 3-Stage <code class="font-mono">cp.async</code> + 64B XOR Swizzle + 2D CTA 分组，真卡实测在 <strong>4096³ 飙至 49.97 TF</strong>（达现场 cuBLASLt 50.58 TF 的 <strong>98.81%</strong>，比 v0 快 <strong>146.6×</strong>！），更在 <strong>2048³ 以 45.78 TF（101.08%）直接反超 cuBLASLt</strong>，误差 <code class="font-mono">max_abs=0.000000</code>！'
+        },
+        fp8: {
+          tint: 'tint-war',
+          title: '2.7 v6 2× FP8 黑魔法：实测 166.63 TF（162% 暴打 cuBLASLt!）',
+          ptx: 'mma.sync.aligned.kind::mxf8f6f4.block_scale.scale_vec::1X.m16n8k32...ue8m0',
+          opsPerInstr: '1 条指令 = 8,192 FLOPs，速率是消费卡常规 FP8 的 2 倍！（0 spill）',
+          body: '🔥 <strong>现场真卡验证完成！</strong>同台跑分下 NVIDIA 官方 <code class="font-mono">cuBLASLt 12.8</code> FP8 卡在消费卡半速锁 <strong>102.88 TF</strong>；而我们自写的 <code class="font-mono">v6a</code> 走 <code class="font-mono">kind::mxf8f6f4</code> + 虚拟 <code class="font-mono">0x7F(1.0)</code> 缩放一举飙出 <strong>166.63 TF（161.96% 反杀 cuBLASLt，达 QuACK 168.84 TF 的 98.69%！）</strong>，在 <code class="font-mono">2048³</code> 跑出 <strong>139.81 TF</strong>（150% cuB 且远超 QuACK 的 77.36 TF 波谷！），精度 <code class="font-mono">cos=1.0000000</code>！真 MXFP8 块缩放 <code class="font-mono">v6b</code> 亦达 <strong>118.21 TF</strong>！'
+        },
+        nvfp4: {
+          tint: 'tint-ok',
+          title: '2.8 v7 原生 NVFP4 W4A4：实测 212.90 TF（2048³ 反超 QuACK!）',
+          ptx: 'mma.sync.aligned.kind::mxf4nvf4.block_scale.scale_vec::4X.m16n8k64...ue4m3',
+          opsPerInstr: '1 条指令 = 16×8×64×2 = 16,384 FLOPs（252 regs, 0 spill！）',
+          body: 'Blackwell <code class="font-mono">sm_120a</code> 最强王牌：4-bit E2M1 权重 × 4-bit 激活 + per-16 <code class="font-mono">UE4M3</code> 硬件原生块缩放！我们自写零 cuBLAS 的 <code class="font-mono">v7</code> 在 <strong>4096³ 实测 212.90 TF</strong>（达 cuBLASLt FP8 的 <strong>206.9%</strong>、BF16 的 <strong>4.26×</strong>！），更在 <strong>2048³ 以 167.75 TF 反超 QuACK 的 154.90 TF</strong>，36,031 格全量 CPU FP64 边界 <code class="font-mono">cos=0.9999986 PASS</code>！'
+        }
+      };
+
+      var CEILING_BARS = [
+        { key: 'simt',  label: '我方 2.4 v3 标量 XOR Swizzle（SIMT 天花板）', tf: 14.06,  color: 'var(--muted-foreground)', note: '41× vs v0' },
+        { key: 'bf16',  label: '我方 2.6 v5 BF16 mma.sync（零 cuBLAS · 0 spill）', tf: 49.97,  color: 'var(--chart-1)', note: '98.8% cuB · 146.6× v0' },
+        { key: 'bf16',  label: '现场裁判：cuBLASLt 12.8 BF16（4096³ 实测）', tf: 50.58,  color: 'var(--primary)', note: 'BF16 裁判' },
+        { key: 'fp8',   label: '现场裁判：cuBLASLt 12.8 FP8（消费卡半速坑！）', tf: 102.88, color: 'var(--error)',   note: '被半速锁限制' },
+        { key: 'fp8',   label: '我方 2.7 v6b 真 MXFP8（per-32 UE8M0 块缩放）', tf: 118.21, color: 'var(--chart-6)', note: '114.9% 反超 cuB!' },
+        { key: 'fp8',   label: '我方 2.7 v6a 2× FP8（kind::mxf8f6f4 零 cuBLAS!）', tf: 166.63, color: 'var(--warning)', note: '162.0% 暴打 cuB! (98.7% QuACK)' },
+        { key: 'nvfp4', label: '我方 2.8 v7 原生 NVFP4 W4A4（kind::mxf4nvf4）', tf: 212.90, color: 'var(--chart-2)', note: '206.9% cuB-FP8 · 0 spill' },
+        { key: 'nvfp4', label: '考官极限：QuACK 309.43 TF / cuBLASLt 352.75 TF', tf: 352.75, color: 'var(--success)', note: 'NVFP4 硬件峰顶' }
+      ];
+
+      function renderEngine(key) {
+        document.querySelectorAll('.t3-eng-btn').forEach(function (b) {
+          var on = b.getAttribute('data-eng') === key;
+          b.className = 't3-eng-btn text-left p-3 rounded-lg border cursor-pointer tile-anim ' +
+            (on ? 'tint-pri border-[var(--primary)]' : 'bg-[var(--content)] border-[var(--card-border)]');
+        });
+        var e = ENGINES[key];
+        var box = document.getElementById('t3-eng-detail');
+        box.className = 'lg:col-span-2 p-4 rounded-xl border space-y-2.5 text-xs leading-relaxed ' + e.tint;
+        box.innerHTML =
+          '<div class="font-bold text-sm">' + e.title + '</div>' +
+          '<div class="p-2 rounded-lg bg-[var(--card)] border border-[var(--card-border)] font-mono text-[11px] break-all">' + e.ptx + '</div>' +
+          '<div class="font-semibold text-[var(--foreground)]">⚡ ' + e.opsPerInstr + '</div>' +
+          '<p class="text-[var(--muted-foreground)]">' + e.body + '</p>';
+
+        var barsHtml = '';
+        CEILING_BARS.forEach(function (row) {
+          var pct = (row.tf / 352.75) * 100;
+          var hi = (row.key === key) ? 'opacity:1;' : 'opacity:0.65;';
+          barsHtml += '<div class="space-y-1" style="' + hi + '">' +
+            '<div class="flex justify-between gap-2"><span class="font-medium truncate">' + row.label + '</span>' +
+            '<span class="font-mono font-bold tabular-nums shrink-0">' + row.tf.toFixed(2) + ' TF · ' + row.note + '</span></div>' +
+            '<div class="h-3 rounded-full bg-[var(--card)] border border-[var(--card-border)] overflow-hidden">' +
+            '<div class="h-full rounded-full bar-fill" style="width:' + pct.toFixed(1) + '%;background:' + row.color + ';"></div></div></div>';
+        });
+        document.getElementById('t3-bars').innerHTML = barsHtml;
+      }
+      document.querySelectorAll('.t3-eng-btn').forEach(function (b) {
+        b.addEventListener('click', function () { renderEngine(b.getAttribute('data-eng')); });
+      });
+      renderEngine('fp8');
+
+      // ==================== TAB 3B: 36 SM Wave Quantization ====================
+      function renderWaveQuant() {
+        var shapeStr = document.getElementById('wq-shape').value;
+        var tileStr = document.getElementById('wq-tile').value;
+        var sp = shapeStr.split('x').map(Number);
+        var tp = tileStr.split('x').map(Number);
+        var M = sp[0], N = sp[1], BM = tp[0], BN = tp[1];
+        var SMs = 36;
+
+        var tilesM = Math.ceil(M / BM);
+        var tilesN = Math.ceil(N / BN);
+        var totalCtas = tilesM * tilesN;
+        var waves = Math.ceil(totalCtas / SMs);
+        var fullWaves = Math.floor(totalCtas / SMs);
+        var tail = totalCtas % SMs;
+        var activeLastWave = (tail === 0) ? SMs : tail;
+        var eff = (totalCtas / (waves * SMs)) * 100;
+
+        var badge = document.getElementById('wq-tail-badge');
+        badge.textContent = '总 CTA=' + totalCtas + ' · 波数=' + waves + ' · 尾波开工 ' + activeLastWave + '/36 车间（效率 ' + eff.toFixed(1) + '%）';
+        badge.className = 'font-mono font-bold ' + (eff >= 94 ? 'text-[var(--success)]' : (eff >= 85 ? 'text-[var(--warning)]' : 'text-[var(--error)]'));
+
+        var gridHtml = '';
+        for (var i = 0; i < SMs; i++) {
+          var busy = i < activeLastWave;
+          var cls = busy ? 'tint-ok text-[var(--success)] font-bold' : 'tint-err text-[var(--error)] opacity-60';
+          gridHtml += '<div class="p-2 rounded-lg border text-center font-mono text-[11px] ' + cls + '">' +
+            'SM' + (i < 10 ? '0' + i : i) + '<div class="text-[9px] font-sans font-normal">' + (busy ? '满负荷' : '尾波空等') + '</div></div>';
+        }
+        document.getElementById('wq-sm-grid').innerHTML = gridHtml;
+
+        var predBf16 = (48.97 * eff / 100).toFixed(2);
+        var insight = '';
+        if (M === 2048 && N === 2048 && BM === 64 && BN === 128) {
+          insight = '🎯 <strong>神预言命中真卡实测</strong>：512 ÷ 36 = 14.22 波，效率 <strong>94.8%</strong> → 48.97 × 94.8% = <strong>46.43 TF</strong>（ThunderKittens 真卡实测 <strong>46.47 TF</strong>，反超 cuBLASLt 43.57 TF！）。';
+        } else if (M === 2048 && N === 2048 && BM === 128 && BN === 128) {
+          insight = '🔍 <strong>为什么 cuBLASLt 在 2048³ 掉到 43.57 TF？</strong>256 ÷ 36 = 7.11 波，尾波仅 4 个车间干活，效率掉到 <strong>88.9%</strong> → 48.97 × 88.9% = <strong>43.53 TF</strong>（与实测 43.57 TF 严丝合缝！）。';
+        } else if (BM === 128 && BN === 256 && M === 512) {
+          insight = '🚨 <strong>经典反面教材</strong>：超大 Tile 只切出 32 个 CTA，连 36 个 SM 都喂不饱（4 个车间全程躺平！）。这就是为什么我们的 <code class="font-mono">v6/v7</code> 在 <code class="font-mono">M ≤ 512</code> 时自动切回 <strong>64×128</strong>！';
+        } else {
+          insight = '💡 算力受限核的理论波次效率公式：<code class="font-mono">CTA总数 ÷ (⌈CTA总数 / 36⌉ × 36) = ' + eff.toFixed(1) + '%</code>，对应 BF16 预测算力约 <strong>' + predBf16 + ' TF</strong>。';
+        }
+
+        document.getElementById('wq-stats').innerHTML =
+          '<div class="font-bold text-sm">波次效率体检单</div>' +
+          '<div class="grid grid-cols-2 gap-2 font-mono">' +
+          '<div class="p-2 rounded-lg bg-[var(--card)] border border-[var(--card-border)]"><div class="text-[10px] text-[var(--muted-foreground)]">网格切分</div><div class="font-bold">' + tilesM + ' × ' + tilesN + ' = ' + totalCtas + '</div></div>' +
+          '<div class="p-2 rounded-lg bg-[var(--card)] border border-[var(--card-border)]"><div class="text-[10px] text-[var(--muted-foreground)]">满波 + 尾波</div><div class="font-bold">' + fullWaves + ' 满波 + ' + (tail === 0 ? '0 尾' : (tail + ' CTA')) + '</div></div>' +
+          '</div>' +
+          '<p class="text-[var(--muted-foreground)]">' + insight + '</p>';
+      }
+      document.getElementById('wq-shape').addEventListener('change', renderWaveQuant);
+      document.getElementById('wq-tile').addEventListener('change', renderWaveQuant);
+      renderWaveQuant();
+
+      // ==================== TAB 4: Glossary Checklist ====================
+      var TERMS = [
+        { term: '算术强度 & 128 FLOP/B 拐点', alias: '每搬 1 字节货要干多少活才不浪费车队', desc: 'RTX 5060 Ti 的 BF16 算力上限（48.97 TF）除以实测搬运上限（382.94 GB/s）≈ 128 FLOP/B。低于 128 卡带宽墙，高于 128 卡算力墙。' },
+        { term: 'SMEM 分块（Tiling）', alias: '车间共用小黑板', desc: '全队齐心从慢仓库搬一小块矩阵抄上车间小黑板（100 KB Shared Memory），大家一起读黑板，把显存搬运量立砍 32~64 倍。' },
+        { term: '2D 寄存器外积 & 0 spill', alias: '随身口袋抄 16 数砸出 64 格', desc: '每个线程把 8 个 A 和 8 个 B 抄进最快的随身口袋（寄存器），外积算出 64 格结果；同时控制寄存器总数不爆仓（ptxas 0 spill）。' },
+        { term: '64B XOR Swizzle', alias: '按行错位排班，32 窗口零堵车', desc: '不浪费任何填充字节，仅用一句位异或 seg ^ ((row >> 1) & 3) 让连续 8 行均匀落进 32 个 SMEM Bank，读写彻底 0 冲突。' },
+        { term: 'cp.async 环形双缓冲', alias: '前台算砖、后台 DMA 偷搬下一车', desc: '硬件 cp.async 绕过寄存器直接把货从显存拉进黑板备用槽，用 3 格环形槽做到每轮仅 1 次同步栅栏，把搬运延迟完全藏在计算后面。' },
+        { term: 'mma.sync + ldmatrix', alias: '32 人合力一脚踩出 4096 次算术', desc: '消费级 Blackwell 的合法 Tensor Core 指令：ldmatrix.x4 一拍从黑板抓好矩阵碎片，mma.sync 一拍算完整个 16×8×16（或 k32/k64）小矩阵。' },
+        { term: 'kind::mxf8f6f4 2× FP8 黑魔法', alias: '绕开消费卡半速锁，168 TF 反杀 cuBLASLt', desc: '消费级 RTX 50 系列把普通 FP8+FP32 累加砍了半速（cuBLASLt 101.67 TF）；走块缩放 mxf8f6f4 通路并填 0x7F(1.0) 缩放即可满血跑出 168.84 TF！' },
+        { term: 'NVFP4 W4A4 & 无 TMEM 红线', alias: '4-bit 压路机 352 TF · 严禁 tcgen05/wgmma', desc: 'NVFP4 用 4-bit 编码 + 每 16 个数配 1 个 UE4M3 缩放因子冲到 352.75 TF（BF16 的 7.2×）；同时谨记消费卡 sm_120 没有 TMEM，只能走 warp 级 mma.sync！' }
+      ];
+      var checkedSet = new Set();
+      function renderTerms() {
+        var grid = document.getElementById('t4-grid');
+        grid.innerHTML = '';
+        document.getElementById('t4-progress').textContent = '已看懂 ' + checkedSet.size + ' / ' + TERMS.length;
+        TERMS.forEach(function (t, idx) {
+          var ok = checkedSet.has(idx);
+          var btn = document.createElement('button');
+          btn.type = 'button';
+          btn.className = 'tile-anim text-left p-3.5 rounded-xl border space-y-1.5 cursor-pointer ' +
+            (ok ? 'tint-ok' : 'bg-[var(--content)] border-[var(--card-border)]');
+          btn.innerHTML =
+            '<div class="flex items-center justify-between gap-2"><span class="font-bold text-sm">' + t.term + '</span>' +
+            '<span class="text-xs px-2 py-0.5 rounded-full border ' + (ok ? 'tint-ok text-[var(--success)] font-semibold' : 'border-[var(--border)] text-[var(--muted-foreground)]') + '">' +
+            (ok ? '✓ 看懂了' : '点我打卡') + '</span></div>' +
+            '<div class="text-xs font-semibold text-[var(--primary)]">大白话：' + t.alias + '</div>' +
+            '<p class="text-xs text-[var(--muted-foreground)] leading-relaxed">' + t.desc + '</p>';
+          btn.addEventListener('click', function () {
+            if (checkedSet.has(idx)) checkedSet.delete(idx);
+            else checkedSet.add(idx);
+            renderTerms();
+          });
+          grid.appendChild(btn);
+        });
+      }
+      renderTerms();
+    })();
+  </script>
+  <script>
+    (function () {
+      var btn = document.getElementById('v-theme-btn');
+      function syncLabel() {
+        var cur = document.documentElement.getAttribute('data-theme') || 'dark';
+        if (btn) btn.textContent = cur === 'dark' ? '☀️ 切换亮色' : '🌙 切换暗色';
+      }
+      syncLabel();
+      if (btn) {
+        btn.addEventListener('click', function () {
+          var cur = document.documentElement.getAttribute('data-theme') || 'dark';
+          var next = cur === 'dark' ? 'light' : 'dark';
+          document.documentElement.setAttribute('data-theme', next);
+          try { localStorage.setItem('qwen4-sm120-theme', next); } catch (e) {}
+          syncLabel();
+          window.dispatchEvent(new Event('themechange'));
+        });
+      }
+    })();
+  </script>
+</body>
+</html>

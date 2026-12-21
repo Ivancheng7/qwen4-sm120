@@ -1,0 +1,1064 @@
+<!DOCTYPE html>
+<html lang="zh-CN" data-theme="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>26 · 第 5 关：8 专家 Grouped MoE · 16 GB 装 35B 账本 · DirectIO 与 MTP 时光倒流 | qwen4-sm120 离线互动图解</title>
+  <script>
+    (function () {
+      try {
+        var t = localStorage.getItem('qwen4-sm120-theme') || 'dark';
+        document.documentElement.setAttribute('data-theme', t);
+      } catch (e) {
+        document.documentElement.setAttribute('data-theme', 'dark');
+      }
+    })();
+  </script>
+  <link rel="stylesheet" href="./shared_theme.css" />
+  <style>
+    .bar-fill { transition: width 420ms cubic-bezier(0.22, 1, 0.36, 1); }
+    .tile-anim { transition: all 220ms ease; }
+    .pulse-pri { box-shadow: 0 0 0 2px color-mix(in srgb, var(--primary) 55%, transparent); }
+    .pulse-ok  { box-shadow: 0 0 0 2px color-mix(in srgb, var(--success) 60%, transparent); }
+    .pulse-err { box-shadow: 0 0 0 2px color-mix(in srgb, var(--error) 60%, transparent); }
+    .pulse-war { box-shadow: 0 0 0 2px color-mix(in srgb, var(--warning) 60%, transparent); }
+    .gantt-track {
+      position: relative;
+      height: 30px;
+      border-radius: 7px;
+      background: var(--content);
+      border: 1px solid var(--card-border);
+      overflow: hidden;
+    }
+    .gantt-seg {
+      position: absolute;
+      top: 2px;
+      bottom: 2px;
+      border-radius: 4px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 10px;
+      font-weight: 700;
+      white-space: nowrap;
+      overflow: hidden;
+      padding: 0 3px;
+      transition: all 240ms ease;
+    }
+    .gantt-cursor {
+      position: absolute;
+      top: 0;
+      bottom: 0;
+      width: 2px;
+      background: var(--foreground);
+      z-index: 10;
+      pointer-events: none;
+      transition: left 100ms linear;
+    }
+    .vram-bar {
+      display: flex;
+      height: 34px;
+      border-radius: 9px;
+      overflow: hidden;
+      border: 1px solid var(--border);
+      background: var(--content);
+    }
+    .vram-seg {
+      height: 100%;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 10px;
+      font-weight: 700;
+      white-space: nowrap;
+      overflow: hidden;
+      padding: 0 4px;
+      transition: width 380ms cubic-bezier(0.22, 1, 0.36, 1);
+    }
+    .state-cell {
+      padding: 4px 2px;
+      border-radius: 6px;
+      border: 1px solid var(--card-border);
+      text-align: center;
+      font-size: 10px;
+      font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+      transition: all 220ms ease;
+    }
+    .sm-cell {
+      padding: 4px 2px;
+      border-radius: 5px;
+      border: 1px solid var(--card-border);
+      text-align: center;
+      font-size: 10px;
+      font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+      transition: all 180ms ease;
+    }
+    table.cmp-tbl {
+      width: 100%;
+      border-collapse: collapse;
+      font-size: 12px;
+    }
+    table.cmp-tbl th, table.cmp-tbl td {
+      padding: 8px 10px;
+      border-bottom: 1px solid var(--card-border);
+      text-align: left;
+    }
+    table.cmp-tbl th {
+      color: var(--muted-foreground);
+      font-weight: 700;
+      background: var(--content);
+    }
+  </style>
+</head>
+<body class="bg-[var(--background)] text-[var(--foreground)] antialiased m-0 p-0">
+  <!-- 顶部统一导航栏 -->
+  <nav class="v-topbar" aria-label="课程导航">
+    <div class="v-topbar-inner">
+      <div class="v-nav-group">
+        <a class="v-nav-btn" href="./index.html">← 返回课程总目录</a>
+        <a class="v-nav-btn v-nav-btn-pri" href="../../LEARNING_GRAPH.html#5.1">🕸️ 打开知识网</a>
+      </div>
+      <div class="v-crumb">
+        <span class="v-crumb-badge">26 / 26 · 第 5 关</span>
+        <span>5.1~5.5 8 专家 Grouped MoE · 16 GB 整机账本 · DirectIO · MTP 时光倒流</span>
+      </div>
+      <div class="v-nav-group">
+        <a class="v-nav-btn" href="./25_stage4_fusion_pdl_visual.html" title="上一节：第 4 关算子融合、StaticArena 与 Blackwell PDL">‹ 25</a>
+        <button id="v-theme-btn" type="button" class="v-nav-btn">☀️ 切换亮色</button>
+      </div>
+    </div>
+  </nav>
+
+  <div class="max-w-5xl mx-auto px-4 py-5 sm:px-6 sm:py-7 space-y-5 min-w-0">
+
+    <!-- 页头 + 诚信状态条 -->
+    <header class="space-y-2">
+      <div class="flex flex-wrap items-center gap-2">
+        <span class="px-2.5 py-0.5 rounded-full text-xs font-semibold tint-pri border text-[var(--primary)]">第 5 关 · 16 GB 整机系统收口</span>
+        <span class="px-2.5 py-0.5 rounded-full text-xs font-semibold tint-ok border text-[var(--success)]">✅ 第 5 关 5.1–5.5 真卡实测全绿 PASS</span>
+        <span class="px-2.5 py-0.5 rounded-full text-xs font-semibold tint-ok border text-[var(--success)]">ptxas 全员 0 B stack / 0 spill · 零 cuBLAS · oom_kill=0</span>
+      </div>
+      <h1 class="text-xl sm:text-2xl font-bold tracking-tight">第 5 关：16 GB 显卡装下 35B 大模型的四重整机魔法</h1>
+      <p class="text-sm text-[var(--muted-foreground)] leading-relaxed">
+        前 4 关我们打磨好了零 cuBLAS 的 GEMV、Tensor Core GEMM、GDN/QSA 序列核心和算子融合底座。第 5 关把它们真正拼成一台在 <strong>RTX 5060 Ti 16 GB + 15 GiB RAM</strong> 上满血奔跑的 <strong>40 层 Qwen4-35B-A3B 整机引擎</strong>，已全部通过 4 道铁面门禁真卡实测！亲手点点下面 3 个大白话交互实验室，把 <strong>5.1 ~ 5.5</strong> 全部整机工程难题与实测数字一次看透。
+      </p>
+      <div class="p-3 rounded-xl border tint-ok text-xs leading-relaxed">
+        <strong>✅ RTX 5060 Ti 16 GB 真卡实测全绿 PASS（诚实口径披露）：</strong> 源码 <strong>5.1 ~ 5.5</strong>（<code class="font-mono">moe_system.cuh</code>、<code class="font-mono">moe_grouped.cu</code>、<code class="font-mono">qwen4_engine.cu</code>、<code class="font-mono">bench_moe_system.cu</code>、<code class="font-mono">verify/verify_4layer.py</code>）已以 <code class="font-mono">nvcc 12.8.93 + g++-14 -arch=sm_120a</code> 编过，<code class="font-mono">nm -u</code>/<code class="font-mono">readelf -Ws</code> <strong>0 第三方算子库符号</strong>、全员 <strong>0 B stack / 0 spill</strong>、全程 WSL2 <strong><code class="font-mono">oom_kill=0</code></strong>（跑完仍剩 14 GiB RAM）。本页已全部回填真卡冷 L2 CUDA Graph 实测数据：5.5 40L 整机采用<strong>精确 Qwen4 维度 GPU 合成 40 层 NVFP4+Q2_G32 10,240 独立专家</strong>（0 权重复用）+ <strong>真盘 9.835 GiB <code class="font-mono">ngram_embedding.safetensors</code> Linux <code class="font-mono">O_DIRECT</code> 流式读取</strong>。
+      </div>
+    </header>
+
+    <!-- 3 大主题标签页 -->
+    <nav class="flex gap-2 overflow-x-auto whitespace-nowrap pb-1 border-b border-[var(--border)]" role="tablist">
+      <button data-tab="t1" class="tab-btn px-3.5 py-2 rounded-t-lg text-sm font-semibold border-b-2 cursor-pointer">
+        ① 8 专家 Grouped MoE（5.1）
+      </button>
+      <button data-tab="t2" class="tab-btn px-3.5 py-2 rounded-t-lg text-sm font-semibold border-b-2 cursor-pointer">
+        ② 16 GB 显存宿舍账本 + DirectIO SSD（5.2 &amp; 5.3）
+      </button>
+      <button data-tab="t3" class="tab-btn px-3.5 py-2 rounded-t-lg text-sm font-semibold border-b-2 cursor-pointer">
+        ③ MTP 投机猜词 + 30 层 GDN 时光倒流（5.4 &amp; 5.5）
+      </button>
+    </nav>
+
+    <!-- ==================== TAB 1: 5.1 8-Expert Grouped MoE ==================== -->
+    <section id="panel-t1" class="tab-panel space-y-4">
+      <div class="bg-[var(--card)] border border-[var(--border)] rounded-xl p-4 sm:p-5 space-y-4">
+        <div class="flex flex-wrap items-center justify-between gap-3 pb-3 border-b border-[var(--card-border)]">
+          <div>
+            <h2 class="text-base font-bold">实验室 ①：为什么必须把 37 次串行小核揉成 1 趟融合专车？</h2>
+            <p class="text-xs text-[var(--muted-foreground)] mt-0.5">
+              Qwen4 每吐一个字，要从 256 个专家里唤醒 <strong>8 个路由专家 + 1 个共享专家 = 9 条支路</strong>（每路 <code class="font-mono">Gate[512×2048] + Up[512×2048] + SwiGLU + Down[2048×512]</code>）。逐个起核会产生海量启动气泡与反复搬运！
+            </p>
+          </div>
+          <div class="flex flex-wrap items-center gap-2 text-xs">
+            <button data-moe="serial" class="moe-mode-btn px-3 py-1.5 rounded-lg font-semibold border cursor-pointer">串行 37 次小核（反面教材）</button>
+            <button data-moe="fused"  class="moe-mode-btn px-3 py-1.5 rounded-lg font-semibold border cursor-pointer">单核融合 8+1 持久化（5.1 Decode）</button>
+            <button data-moe="prefill" class="moe-mode-btn px-3 py-1.5 rounded-lg font-semibold border cursor-pointer">批处理 Tensor Core（5.1 Prefill）</button>
+            <button id="moe-play" class="px-3 py-1.5 rounded-lg border border-[var(--border)] bg-[var(--secondary)] text-[var(--secondary-foreground)] cursor-pointer">▶ 播放时间线</button>
+          </div>
+        </div>
+
+        <!-- 时间线甘特图对比 -->
+        <div class="space-y-3">
+          <div class="flex items-center justify-between text-xs">
+            <span id="moe-title" class="font-bold"></span>
+            <span id="moe-meta" class="font-mono text-[var(--muted-foreground)]"></span>
+          </div>
+          <div class="space-y-2">
+            <div>
+              <div class="flex justify-between text-xs mb-1">
+                <span class="text-[var(--muted-foreground)]">串行 37 次启动（9×Gate + 9×Up + 9×SwiGLU + 9×Down + 1×聚合）</span>
+                <span class="font-mono text-[var(--error)] font-semibold">实测：Eager 408.91 µs / Graph 100.06 µs (159.23 GB/s)</span>
+              </div>
+              <div id="gantt-serial" class="gantt-track"></div>
+            </div>
+            <div>
+              <div class="flex justify-between text-xs mb-1">
+                <span class="text-[var(--muted-foreground)]">单核融合 8+1 Grouped MoE（1 次 Cooperative Launch，144 CTA 常驻 36 SM）</span>
+                <span class="font-mono text-[var(--success)] font-semibold">实测：Eager 51.20 µs (7.99×) / Graph 50.78 µs (313.75 GB/s, min 326.08)</span>
+              </div>
+              <div id="gantt-fused" class="gantt-track"></div>
+            </div>
+          </div>
+        </div>
+
+        <!-- 36 SM 车间 × 9 路专家零尾波映射图 -->
+        <div class="grid grid-cols-1 lg:grid-cols-12 gap-4 pt-2 border-t border-[var(--card-border)]">
+          <div class="lg:col-span-7 space-y-2">
+            <div class="flex items-center justify-between text-xs">
+              <span class="font-bold">36 个 SM 车间分配图（144 CTA = 9 路 × 16 CTA/路 = 4 CTA/SM 完美整除！）</span>
+              <span class="font-mono text-[var(--muted-foreground)]">点下方支路高亮</span>
+            </div>
+            <div id="moe-path-pills" class="flex flex-wrap gap-1.5 text-xs"></div>
+            <div id="moe-sm-grid" class="grid grid-cols-6 sm:grid-cols-12 gap-1.5"></div>
+            <p class="text-xs text-[var(--muted-foreground)] leading-relaxed">
+              <strong>为什么是 144 CTA？</strong> 5060 Ti 有 36 个 SM，每个 CTA 设 4 Warp（128 线程，限 4 CTA/SM 留足 128 寄存器保 0 spill）：<code class="font-mono">36 × 4 = 144 = 9 路 × 16 CTA</code>！Phase 1 每条路 256 对 Gate+Up 分给 64 个 Warp = <strong>精确 4 对/Warp</strong>，Phase 2 每条路 512 组 Down = <strong>精确 8 组/Warp</strong>，彻底消灭 36 SM 波次尾块浪费！
+            </p>
+          </div>
+          <div class="lg:col-span-5 space-y-2.5">
+            <div class="text-xs font-bold">核心账单对比（RTX 5060 Ti 真卡实测 &amp; ptxas 资源）</div>
+            <div id="moe-stats-box" class="space-y-2 text-xs"></div>
+            <div id="moe-explain" class="p-3 rounded-xl border text-xs leading-relaxed"></div>
+          </div>
+        </div>
+      </div>
+
+      <!-- 5.1 关键细节：交错排布 + L2 一致性 -->
+      <div class="grid grid-cols-1 md:grid-cols-3 gap-3 text-xs">
+        <div class="bg-[var(--card)] border border-[var(--border)] rounded-xl p-3.5 space-y-1.5">
+          <div class="font-bold text-[var(--primary)]">📦 576 B 交错 Gate+Up 瓦片</div>
+          <p class="text-[var(--muted-foreground)] leading-relaxed">
+            每个 <code class="font-mono">Nvfp4Tile4x256</code> 把同一输出维度的 <code class="font-mono">(gate[r0], up[r0], gate[r1], up[r1])</code> 打包进 576 字节（0% 填充），Warp 扫一遍 SMEM 里的输入 <code class="font-mono">x</code>，在寄存器里顺手做完 <code class="font-mono">SiLU(gate) × up</code>！
+          </p>
+        </div>
+        <div class="bg-[var(--card)] border border-[var(--border)] rounded-xl p-3.5 space-y-1.5">
+          <div class="font-bold text-[var(--success)]">🔒 跨 CTA 栅栏 + ld.global.cg</div>
+          <p class="text-[var(--muted-foreground)] leading-relaxed">
+            Phase 1→2→3 之间用 <code class="font-mono">__threadfence()</code> + 代次计数器栅栏（0 次 <code class="font-mono">cudaMemset</code>，CUDA Graph 无限重放！），Phase 2/3 用 <code class="font-mono">ld.global.cg</code> 绕过旧 L1 直读一致 L2，彻底杜绝脏读！
+          </p>
+        </div>
+        <div class="bg-[var(--card)] border border-[var(--border)] rounded-xl p-3.5 space-y-1.5">
+          <div class="font-bold text-[var(--warning)]">⚡ Prefill 切入 mxf4nvf4 硬件核</div>
+          <p class="text-[var(--muted-foreground)] leading-relaxed">
+            批处理/预填充（如 <code class="font-mono">8×512×512×2048</code>）绝不走标量 FMA（防 <code class="font-mono">garlic</code> 0.98 TF 惨案），而是 Token 重排 + 在线 NVFP4 量化 → Blackwell 原生 <code class="font-mono">mxf4nvf4.m16n8k64</code>（3 级 <code class="font-mono">cp.async</code> + 0 冲突 XOR Swizzle）。
+          </p>
+        </div>
+      </div>
+    </section>
+
+    <!-- ==================== TAB 2: 5.2 & 5.3 16 GB VRAM + DirectIO Engram ==================== -->
+    <section id="panel-t2" class="tab-panel hidden space-y-4">
+      <!-- 16 GB 宿舍账本 -->
+      <div class="bg-[var(--card)] border border-[var(--border)] rounded-xl p-4 sm:p-5 space-y-4">
+        <div class="flex flex-wrap items-center justify-between gap-3 pb-3 border-b border-[var(--card-border)]">
+          <div>
+            <h2 class="text-base font-bold">实验室 ②A：16 GB 显卡“宿舍账本”——怎么装进 40 层 35B 大模型而不爆显存？</h2>
+            <p class="text-xs text-[var(--muted-foreground)] mt-0.5">
+              RTX 5060 Ti 物理显存 <strong>16.0 GiB</strong>，Windows WDDM 桌面先拿走约 <strong>~2.3 GiB</strong>，只剩 <strong>~13.7 GiB</strong>！点下面 3 套方案，看每一 MiB 显存怎么精打细算。
+            </p>
+          </div>
+          <div class="flex flex-wrap gap-2 text-xs">
+            <button data-plan="oom"   class="plan-btn px-3 py-1.5 rounded-lg font-semibold border cursor-pointer">❌ 全 40L 纯 NVFP4 (4.5 bpw)</button>
+            <button data-plan="4l"    class="plan-btn px-3 py-1.5 rounded-lg font-semibold border cursor-pointer">🔬 5.2 四层闭环验证（纯 NVFP4）</button>
+            <button data-plan="40l"   class="plan-btn px-3 py-1.5 rounded-lg font-semibold border cursor-pointer">🏆 5.3/5.5 四十层整机（NVFP4+Q2_G32）</button>
+          </div>
+        </div>
+
+        <div class="space-y-2">
+          <div class="flex items-center justify-between text-xs">
+            <span id="vram-plan-title" class="font-bold"></span>
+            <span id="vram-plan-total" class="font-mono font-bold"></span>
+          </div>
+          <div id="vram-stacked" class="vram-bar"></div>
+          <div class="flex justify-between text-xs font-mono text-[var(--muted-foreground)]">
+            <span>0 GiB</span>
+            <span>4 GiB</span>
+            <span>8 GiB</span>
+            <span>12 GiB</span>
+            <span class="text-[var(--error)] font-bold">16.0 GiB 硬天花板</span>
+          </div>
+          <div id="vram-legend" class="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-2 pt-1 text-xs"></div>
+          <div id="vram-explain" class="p-3 rounded-xl border text-xs leading-relaxed"></div>
+        </div>
+
+        <!-- Q2_G32 零损子集小剧场 -->
+        <div class="p-3.5 rounded-xl border tint-pri text-xs leading-relaxed space-y-1.5">
+          <div class="font-bold text-[var(--primary)]">💡 关键巧思：为什么 40 层路由专家用 Q2_G32（2.25 bpw）还能直通 Blackwell NVFP4 Tensor Core？</div>
+          <p class="text-[var(--foreground)]">
+            40 层 × 256 个独立专家共 322 亿参数：存 4.5 bpw 要 <strong>17.28 GiB</strong>（直接爆 16 GB 卡！），而 <strong>Q2_G32（2-bit 对称值 {-3, -1, +1, +3} + 每 32 权 1 字节 FP8 UE4M3 缩放 = 2.25 bpw）</strong> 只需 <strong>8.44 GiB</strong>，与实测主流 <code class="font-mono">UD-IQ2_XS (2.31 bpw)</code> 同级！更妙的是：<code class="font-mono">{-3, -1, +1, +3}</code> 恰好是 NVFP4 E2M1 码表 <code class="font-mono">{0xD, 0xA, 0x2, 0x5}</code> 的 <strong>0 误差子集</strong>——解码时走 288 B 瓦片省一半带宽，预填充时在 SMEM 里一行位运算 <code class="font-mono">(0x52ADu &gt;&gt; (c*4)) &amp; 0xF</code> 零拷贝送进 <strong>350 TF 原生 <code class="font-mono">mxf4nvf4</code> Tensor Core</strong>！
+          </p>
+        </div>
+      </div>
+
+      <!-- DirectIO SSD Engram 流式查表模拟器 -->
+      <div class="bg-[var(--card)] border border-[var(--border)] rounded-xl p-4 sm:p-5 space-y-4">
+        <div class="flex flex-wrap items-center justify-between gap-3 pb-3 border-b border-[var(--card-border)]">
+          <div>
+            <h2 class="text-base font-bold">实验室 ②B：10 GB Engram 词典怎么放 SSD 上还几乎不拖慢推理？（5.3）</h2>
+            <p class="text-xs text-[var(--muted-foreground)] mt-0.5">
+              Qwen4 独有的 N-gram（Engram）侧表重达 <strong>9.9 GB</strong>（实盘 <code class="font-mono">ngram_embedding.safetensors</code>：1.6 亿行 × 66 B），而且只在 <strong>第 2 层（<code class="font-mono">ple_layer_ids=[2]</code>）</strong> 才需要注入！点按钮体验两种读盘命运：
+            </p>
+          </div>
+          <div class="flex flex-wrap gap-2 text-xs">
+            <button data-dio="mmap" class="dio-btn px-3 py-1.5 rounded-lg font-semibold border cursor-pointer">❌ 传统 mmap（撑爆 15 GiB RAM）</button>
+            <button data-dio="dio_miss" class="dio-btn px-3 py-1.5 rounded-lg font-semibold border cursor-pointer">⚡ O_DIRECT 冷查表（异步隐藏）</button>
+            <button data-dio="dio_hit" class="dio-btn px-3 py-1.5 rounded-lg font-semibold border cursor-pointer">🎯 VRAM L1 缓存池命中（0 读盘！）</button>
+          </div>
+        </div>
+
+        <div class="grid grid-cols-1 lg:grid-cols-12 gap-4">
+          <div class="lg:col-span-7 space-y-2.5">
+            <div class="text-xs font-bold">第 0 层 → 第 1 层 → 第 2 层 并行掩蔽流水线（CPU 后台线程 vs GPU 计算流）</div>
+            <div class="space-y-2 text-xs">
+              <div>
+                <div class="flex justify-between mb-1">
+                  <span class="font-semibold">GPU 计算流（Compute Stream）</span>
+                  <span class="font-mono text-[var(--muted-foreground)]">Layer 0 (GDN+MoE) + Layer 1 (GDN+MoE) 留出 ~450 µs 掩蔽窗</span>
+                </div>
+                <div id="dio-gpu-track" class="gantt-track"></div>
+              </div>
+              <div>
+                <div class="flex justify-between mb-1">
+                  <span class="font-semibold">CPU 后台线程 + IO Stream（<code class="font-mono">O_DIRECT pread</code> + H2D）</span>
+                  <span id="dio-io-label" class="font-mono"></span>
+                </div>
+                <div id="dio-io-track" class="gantt-track"></div>
+              </div>
+            </div>
+            <!-- 16 Head N-gram 命中状态格 -->
+            <div class="space-y-1.5 pt-1">
+              <div class="flex justify-between text-xs">
+                <span class="font-semibold">当前 Token 的 16 个 N-gram 头（8 个 2-gram + 8 个 3-gram，每头 128 维 → 拼成 2048 维）</span>
+                <span id="dio-hit-summary" class="font-mono font-bold"></span>
+              </div>
+              <div id="dio-heads-grid" class="grid grid-cols-4 sm:grid-cols-8 gap-1.5"></div>
+            </div>
+          </div>
+
+          <div class="lg:col-span-5 space-y-2.5">
+            <div class="text-xs font-bold">WSL2 15 GiB 主机内存对比（绝不触发 init.scope OOM！）</div>
+            <div class="space-y-2 text-xs">
+              <div class="p-2.5 rounded-lg border border-[var(--card-border)] bg-[var(--content)] space-y-1">
+                <div class="flex justify-between"><span>Host RAM 峰值占用</span><span id="dio-ram-val" class="font-mono font-bold"></span></div>
+                <div class="h-2.5 rounded-full bg-[var(--background)] overflow-hidden">
+                  <div id="dio-ram-bar" class="h-full bar-fill rounded-full"></div>
+                </div>
+                <div class="flex justify-between text-[var(--muted-foreground)]" style="font-size:10px;">
+                  <span>0 GiB</span><span>HANDOFF 实测参考：dio 1.44 GiB vs mmap 12.75 GiB</span><span>15 GiB 上限</span>
+                </div>
+              </div>
+              <div id="dio-explain" class="p-3 rounded-xl border text-xs leading-relaxed"></div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ==================== TAB 3: 5.4 MTP Rewind & 5.5 E2E Scorecard ==================== -->
+    <section id="panel-t3" class="tab-panel hidden space-y-4">
+      <div class="bg-[var(--card)] border border-[var(--border)] rounded-xl p-4 sm:p-5 space-y-4">
+        <div class="flex flex-wrap items-center justify-between gap-3 pb-3 border-b border-[var(--card-border)]">
+          <div>
+            <h2 class="text-base font-bold">实验室 ③：MTP 投机猜词 + 30 层 GDN 60 MiB “时光倒流机”（5.4）</h2>
+            <p class="text-xs text-[var(--muted-foreground)] mt-0.5">
+              传统 Transformer 猜错词只需把 KV Cache 长度指针减回去（O(1) 免费）；但 Qwen4 有 <strong>30 层 GDN 原地覆盖记忆本（30×2 MiB = 60 MiB + 1.875 MiB 短卷积环）</strong>，猜错如果不回滚就会“永久记混”！按顺序点 1→2→3→4 亲手操作时光倒流：
+            </p>
+          </div>
+        </div>
+
+        <!-- 4 步交互控制按钮 -->
+        <div class="flex flex-wrap gap-2 text-xs">
+          <button data-step="0" class="mtp-btn px-3 py-1.5 rounded-lg font-semibold border cursor-pointer">① 基准存档 S₀（Snapshot 61.88 MiB）</button>
+          <button data-step="1" class="mtp-btn px-3 py-1.5 rounded-lg font-semibold border cursor-pointer">② MTP 猜词：2 个草稿全对！（直接收割）</button>
+          <button data-step="2" class="mtp-btn px-3 py-1.5 rounded-lg font-semibold border cursor-pointer">③ MTP 猜错 2 步！（30 层记忆本已被污染）</button>
+          <button data-step="3" class="mtp-btn px-3 py-1.5 rounded-lg font-semibold border cursor-pointer">④ ⏪ 一键 Rewind 回滚 + 真词重算（0.000000 逐位一致！）</button>
+        </div>
+
+        <!-- Token 轨 + 30 层 GDN 记忆本状态墙 -->
+        <div class="grid grid-cols-1 lg:grid-cols-12 gap-4">
+          <div class="lg:col-span-7 space-y-3">
+            <div class="p-3 rounded-xl border border-[var(--card-border)] bg-[var(--content)] space-y-2 text-xs">
+              <div class="flex items-center justify-between">
+                <span class="font-bold">词元生成轨 &amp; 短卷积环形指针（<code class="font-mono">ring_pos ∈ {0,1,2,3}</code>）</span>
+                <span id="mtp-ring-badge" class="font-mono px-2 py-0.5 rounded-full font-bold"></span>
+              </div>
+              <div id="mtp-tokens" class="flex flex-wrap gap-2"></div>
+            </div>
+
+            <div class="space-y-1.5">
+              <div class="flex items-center justify-between text-xs">
+                <span class="font-bold">30 层 GDN 实时状态矩阵（每格 = 1 层 2.0 MiB FP32 状态 + 64 KiB Conv 环）</span>
+                <span id="mtp-state-badge" class="font-mono font-bold"></span>
+              </div>
+              <div id="mtp-layers-grid" class="grid grid-cols-5 sm:grid-cols-10 gap-1.5"></div>
+            </div>
+          </div>
+
+          <div class="lg:col-span-5 space-y-2.5 text-xs">
+            <div class="p-3 rounded-xl border border-[var(--card-border)] bg-[var(--content)] space-y-2">
+              <div class="font-bold">💾 静态 Arena 存档保险箱（Snapshot Vault = 61.875 MiB）</div>
+              <div id="mtp-vault" class="p-2.5 rounded-lg border font-mono text-center"></div>
+              <div class="grid grid-cols-2 gap-2 pt-1">
+                <div class="p-2 rounded-lg bg-[var(--background)] border border-[var(--card-border)]">
+                  <div class="text-[var(--muted-foreground)]" style="font-size:10px;">单次全量回滚搬运量 (R+W)</div>
+                  <div class="font-mono font-bold text-sm">129.76 MB</div>
+                </div>
+                <div class="p-2 rounded-lg bg-[var(--background)] border border-[var(--card-border)]">
+                  <div class="text-[var(--muted-foreground)]" style="font-size:10px;">5060 Ti 真卡实测 Rewind</div>
+                  <div class="font-mono font-bold text-sm text-[var(--success)]">343.60 µs (377.65 GB/s)</div>
+                </div>
+              </div>
+              <div class="p-2 rounded-lg bg-[var(--background)] border border-[var(--card-border)] flex items-center justify-between">
+                <span class="text-[var(--muted-foreground)]">回滚重算 vs 从未猜错逐位校验</span>
+                <span id="mtp-diff-val" class="font-mono font-bold"></span>
+              </div>
+            </div>
+            <div id="mtp-explain" class="p-3 rounded-xl border text-xs leading-relaxed"></div>
+          </div>
+        </div>
+      </div>
+
+      <!-- 5.1~5.5 全景对照表（RTX 5060 Ti 真卡实测全绿 PASS） -->
+      <div class="bg-[var(--card)] border border-[var(--border)] rounded-xl p-4 sm:p-5 space-y-3">
+        <div class="flex flex-wrap items-center justify-between gap-2">
+          <h2 class="text-base font-bold">第 5 关全链路真卡成绩单 &amp; 16 GB 5060 Ti 考官对照表（5.1 ~ 5.5）</h2>
+          <span class="px-2.5 py-0.5 rounded-full text-xs font-semibold tint-ok border text-[var(--success)]">✅ RTX 5060 Ti 真卡实测全绿 PASS（0 spill · oom_kill=0）</span>
+        </div>
+        <div class="overflow-x-auto">
+          <table class="cmp-tbl">
+            <thead>
+              <tr>
+                <th>学习树节点 / 维度</th>
+                <th>对应核心实现（零 cuBLAS · ptxas 0 spill）</th>
+                <th>外部考官靶子（HANDOFF.md）</th>
+                <th>本机 RTX 5060 Ti 真卡实测（全 PASS）</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr>
+                <td class="font-semibold">5.1 Decode 8+1 Grouped MoE</td>
+                <td class="font-mono">moe_decode_nvfp4_grouped_fused (91r / 4KB SMEM)</td>
+                <td class="font-mono">Infernix 308–392 GB/s · D2D 382.94 GB/s</td>
+                <td><span class="px-2 py-0.5 rounded-full pill-ok font-semibold">50.78 µs · 313.75 GB/s (min 326.08, 7.99× Eager, cos=0.9999988)</span></td>
+              </tr>
+              <tr>
+                <td class="font-semibold">5.1 Prefill Grouped GEMM</td>
+                <td class="font-mono">moe_grouped_gemm_nvfp4_w4a4 (109r / 41.5KB)</td>
+                <td class="font-mono">CUTLASS 79d 183.23 TF (Gate/Up) / 85.9 TF (Down)</td>
+                <td><span class="px-2 py-0.5 rounded-full pill-ok font-semibold">Gate+Up 153.68 TF · Down 149.71 TF (174.3% 79d!) · T512 455.7 µs</span></td>
+              </tr>
+              <tr>
+                <td class="font-semibold">5.2 4 层完整 Block 闭环</td>
+                <td class="font-mono">qwen4_layer_decode_step + verify_4layer.py</td>
+                <td class="font-mono">逐层 PyTorch FP32 max_abs &amp; cos ≥ 0.999</td>
+                <td><span class="px-2 py-0.5 rounded-full pill-ok font-semibold">484.51 µs (1811 MiB) · PyTorch 4L PASS (16/16 Top-8, cos≥0.999989)</span></td>
+              </tr>
+              <tr>
+                <td class="font-semibold">5.3 DirectIO Engram + L1 池</td>
+                <td class="font-mono">EngramDirectIoPool (9.835 GiB O_DIRECT + 64M L1)</td>
+                <td class="font-mono">llama.cpp dio 1.44 GiB RAM (vs mmap 12.75 GiB)</td>
+                <td><span class="px-2 py-0.5 rounded-full pill-ok font-semibold">关键等待 75.40 µs/tok · RSS 163.5 / Peak 285.3 MiB (省 5×!)</span></td>
+              </tr>
+              <tr>
+                <td class="font-semibold">5.4 30 层 GDN 快照与回滚</td>
+                <td class="font-mono">gdn_bank30_snapshot / rewind (61.875 MiB)</td>
+                <td class="font-mono">0.000000 逐位一致 · ~339 µs 理论下限</td>
+                <td><span class="px-2 py-0.5 rounded-full pill-ok font-semibold">Snap 340.93 µs (380.6 GB/s) · Rewind 343.60 µs · 0 bit diff PASS</span></td>
+              </tr>
+              <tr>
+                <td class="font-semibold">5.5 40 层整机 E2E 基准</td>
+                <td class="font-mono">bench_moe_system (Q2_G32 85r/127r + 4×Graph)</td>
+                <td class="font-mono">ik_llama 95.97 t/s · ExLlamaV3 4,208 t/s</td>
+                <td><span class="px-2 py-0.5 rounded-full pill-ok font-semibold">TG128 181.44 (带真盘 O_DIRECT 115.61) · PP2K 5,332 t/s · 12.09 GiB</span></td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+        <p class="text-xs text-[var(--muted-foreground)]">
+          注：5.5 端到端基准严格如实披露口径——40 层主干权重在 GPU 端按精确 Qwen4-35B-A3B 维度与位宽（NVFP4 4.5 bpw 稠密/共享/LM Head + Q2_G32 2.25 bpw 10,240 独立专家，0 权重复用，StaticArena 10.40 GiB / 总显存 12.09 / 15.93 GiB）原地合成，Engram 侧表从 ext4 NVMe 实盘 9.835 GiB <code class="font-mono">ngram_embedding.safetensors</code>（160,003,584 行）真实 <code class="font-mono">O_DIRECT</code> 流式读取；开启 MTP K=2（1L Draft 0.85 ms + 30L Snap/Rewind 0.777 ms）投影可达 <strong>258.74 tok/s (@α=0.70, 1.43×)</strong> / <strong>290.28 tok/s (@α=0.80, 1.60×)</strong>。
+        </p>
+      </div>
+
+      <!-- 8 张大白话词典卡 -->
+      <div class="bg-[var(--card)] border border-[var(--border)] rounded-xl p-4 sm:p-5 space-y-3">
+        <div class="text-sm font-bold">📖 第 5 关大白话打卡词典（8 个整机工程核心词）</div>
+        <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2.5 text-xs">
+          <div class="p-3 rounded-lg border border-[var(--card-border)] bg-[var(--content)] space-y-1">
+            <div class="font-bold text-[var(--primary)]">Grouped MoE（打包专家）</div>
+            <p class="text-[var(--muted-foreground)]">把 8 个激活专家 + 1 个共享专家一次派完，不再逐个发令枪起 37 趟小核。</p>
+          </div>
+          <div class="p-3 rounded-lg border border-[var(--card-border)] bg-[var(--content)] space-y-1">
+            <div class="font-bold text-[var(--success)]">Cooperative Persistent</div>
+            <p class="text-[var(--muted-foreground)]">144 个班组常驻 36 个车间并受驱动保底推进，跨阶段同步不再退出回 CPU。</p>
+          </div>
+          <div class="p-3 rounded-lg border border-[var(--card-border)] bg-[var(--content)] space-y-1">
+            <div class="font-bold text-[var(--warning)]">Q2_G32 → E2M1 零损子集</div>
+            <p class="text-[var(--muted-foreground)]">2.25 bpw 塞进 16 GB 显存，且 4 个电平刚好全在 E2M1 里，Prefill 零误差进硬件核。</p>
+          </div>
+          <div class="p-3 rounded-lg border border-[var(--card-border)] bg-[var(--content)] space-y-1">
+            <div class="font-bold text-[var(--chart-1)]">4 层超级块（3 GDN + 1 QSA）</div>
+            <p class="text-[var(--muted-foreground)]">Qwen4 40 层 = 10 组一模一样的 4 层积木，先用 PyTorch 逐层对拍 4 层零误差再放满 40 层。</p>
+          </div>
+          <div class="p-3 rounded-lg border border-[var(--card-border)] bg-[var(--content)] space-y-1">
+            <div class="font-bold text-[var(--chart-3)]">O_DIRECT 绕过缓存</div>
+            <p class="text-[var(--muted-foreground)]">4 KB 对齐直读 SSD 进定长缓冲区，不让 10 GB 文件污染 15 GiB WSL2 宿主机内存。</p>
+          </div>
+          <div class="p-3 rounded-lg border border-[var(--card-border)] bg-[var(--content)] space-y-1">
+            <div class="font-bold text-[var(--chart-2)]">VRAM L1 缓存池</div>
+            <p class="text-[var(--muted-foreground)]">在显存里划 64 MiB 记住最常用的 26 万条热词组，命中时 0 次 SSD 读盘、2 微秒直出。</p>
+          </div>
+          <div class="p-3 rounded-lg border border-[var(--card-border)] bg-[var(--content)] space-y-1">
+            <div class="font-bold text-[var(--chart-4)]">MTP 投机解码</div>
+            <p class="text-[var(--muted-foreground)]">先用极轻的 1 层小头一口气猜 2~3 个词，再用 40 层大模型一次打包验收，猜对白赚速度。</p>
+          </div>
+          <div class="p-3 rounded-lg border border-[var(--card-border)] bg-[var(--content)] space-y-1">
+            <div class="font-bold text-[var(--chart-5)]">GDN State Rewind</div>
+            <p class="text-[var(--muted-foreground)]">猜词前给 30 层 61.88 MiB 记忆本拍快照；一旦猜错 0.34 ms 一键倒带，输出与直接算逐位一致。</p>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- 底部翻页栏 -->
+    <div class="v-pager">
+      <a class="v-pager-link" href="./25_stage4_fusion_pdl_visual.html">‹ 上一节：25 · 第 4 关 算子融合与 Blackwell PDL</a>
+      <a class="v-pager-link" href="../../LEARNING_GRAPH.html#5.1">🕸️ 回到知识网查看第 5 关进度</a>
+      <a class="v-pager-link" href="./index.html">📚 返回全部 26 节图解目录</a>
+    </div>
+  </div>
+
+  <!-- 交互逻辑脚本（100% 离线原生 JS） -->
+  <script>
+    (function () {
+      // ==================== 顶层 Tab 切换 ====================
+      const tabBtns = document.querySelectorAll('.tab-btn');
+      const tabPanels = document.querySelectorAll('.tab-panel');
+      function switchTab(id) {
+        tabBtns.forEach((b) => {
+          const on = b.dataset.tab === id;
+          b.className = 'tab-btn px-3.5 py-2 rounded-t-lg text-sm font-semibold border-b-2 cursor-pointer ' +
+            (on ? 'border-[var(--primary)] text-[var(--primary)] tint-pri'
+                : 'border-transparent text-[var(--muted-foreground)] hover:text-[var(--foreground)]');
+        });
+        tabPanels.forEach((p) => {
+          p.classList.toggle('hidden', p.id !== 'panel-' + id);
+        });
+      }
+      tabBtns.forEach((b) => b.addEventListener('click', () => switchTab(b.dataset.tab)));
+      switchTab('t1');
+
+      // ==================== TAB 1: 5.1 Grouped MoE ====================
+      let moeMode = 'fused';
+      let moeSelectedPath = -1; // -1 = all
+      let moeTick = 100;
+      let moeTimer = null;
+
+      const pathColors = [
+        'var(--chart-1)', 'var(--chart-2)', 'var(--chart-3)', 'var(--chart-4)',
+        'var(--chart-5)', 'var(--chart-6)', 'var(--primary)', 'var(--link)', 'var(--success)'
+      ];
+      const pathNames = ['E0', 'E1', 'E2', 'E3', 'E4', 'E5', 'E6', 'E7', 'Shared'];
+
+      function buildGanttTrack(el, segments, tickPct) {
+        el.innerHTML = '';
+        segments.forEach((s) => {
+          const d = document.createElement('div');
+          d.className = 'gantt-seg';
+          d.style.left = s.left + '%';
+          d.style.width = s.width + '%';
+          d.style.background = s.bg;
+          d.style.color = s.fg || '#fff';
+          d.style.opacity = (tickPct >= s.left) ? '1' : '0.22';
+          d.textContent = s.label;
+          el.appendChild(d);
+        });
+        const cur = document.createElement('div');
+        cur.className = 'gantt-cursor';
+        cur.style.left = Math.min(99, tickPct) + '%';
+        el.appendChild(cur);
+      }
+
+      function renderMoe() {
+        document.querySelectorAll('.moe-mode-btn').forEach((b) => {
+          const on = b.dataset.moe === moeMode;
+          b.className = 'moe-mode-btn px-3 py-1.5 rounded-lg font-semibold border cursor-pointer ' +
+            (on ? 'tint-pri text-[var(--primary)]' : 'bg-[var(--secondary)] text-[var(--secondary-foreground)] border-[var(--border)]');
+        });
+
+        // Serial 37-launch timeline (schematic relative proportions showing bubbles + repeated DRAM traffic)
+        const serialSegs = [];
+        for (let p = 0; p < 9; p++) {
+          const base = p * 10.6;
+          serialSegs.push({ left: base + 0.2, width: 3.0, bg: 'color-mix(in srgb, var(--error) 65%, var(--card))', label: 'G' + p });
+          serialSegs.push({ left: base + 3.7, width: 3.0, bg: 'color-mix(in srgb, var(--warning) 65%, var(--card))', label: 'U' + p });
+          serialSegs.push({ left: base + 7.2, width: 2.6, bg: 'color-mix(in srgb, var(--chart-1) 65%, var(--card))', label: 'D' + p });
+        }
+        serialSegs.push({ left: 95.8, width: 3.8, bg: 'var(--muted-foreground)', label: 'Sum' });
+
+        // Fused 1-launch persistent timeline
+        const fusedSegs = (moeMode === 'prefill')
+          ? [
+              { left: 0.5,  width: 9.0,  bg: 'var(--chart-4)', label: 'Permute+Q4' },
+              { left: 10.2, width: 30.0, bg: 'var(--primary)', label: 'mxf4nvf4 Gate+Up (128x64x128)' },
+              { left: 40.9, width: 7.0,  bg: 'var(--chart-3)', label: 'SwiGLU+Q4' },
+              { left: 48.6, width: 24.0, bg: 'var(--success)', label: 'mxf4nvf4 Down' },
+              { left: 73.3, width: 6.5,  bg: 'var(--chart-1)', label: 'Unperm' }
+            ]
+          : [
+              { left: 0.5,  width: 31.0, bg: 'var(--primary)', label: 'Phase 1: 9路 Gate+Up+SwiGLU (x 驻 SMEM)' },
+              { left: 31.8, width: 1.8,  bg: 'var(--warning)', label: 'B1' },
+              { left: 33.9, width: 16.5, bg: 'var(--success)', label: 'Phase 2: 9路 Down (ld.cg)' },
+              { left: 50.7, width: 1.8,  bg: 'var(--warning)', label: 'B2' },
+              { left: 52.8, width: 3.5,  bg: 'var(--chart-1)', label: 'Sum' }
+            ];
+
+        buildGanttTrack(document.getElementById('gantt-serial'), serialSegs, moeTick);
+        buildGanttTrack(document.getElementById('gantt-fused'), fusedSegs, moeTick);
+
+        const titleEl = document.getElementById('moe-title');
+        const metaEl = document.getElementById('moe-meta');
+        const statsEl = document.getElementById('moe-stats-box');
+        const expEl = document.getElementById('moe-explain');
+
+        if (moeMode === 'serial') {
+          titleEl.textContent = '反面教材：串行起 37 次单专家核（5060 Ti 实测 Eager 408.91 µs / Graph 100.06 µs）';
+          metaEl.textContent = '37 次 kernel launch · 实测有效带宽仅 159.23 GB/s (41.6% D2D)';
+          statsEl.innerHTML =
+            '<div class="p-2.5 rounded-lg border border-[var(--card-border)] bg-[var(--content)] flex justify-between"><span>5060 Ti 实测延迟（Eager / Graph）</span><span class="font-mono font-bold text-[var(--error)]">408.91 µs / 100.06 µs</span></div>' +
+            '<div class="p-2.5 rounded-lg border border-[var(--card-border)] bg-[var(--content)] flex justify-between"><span>激活权重体积 (8+1 NVFP4)</span><span class="font-mono font-bold">15.188 MiB (15.93 MB)</span></div>' +
+            '<div class="p-2.5 rounded-lg border border-[var(--card-border)] bg-[var(--content)] flex justify-between"><span>实测有效带宽（Graph）</span><span class="font-mono font-bold text-[var(--error)]">159.23 GB/s（小核尾波+落盘）</span></div>';
+          expEl.className = 'p-3 rounded-xl border text-xs leading-relaxed tint-err';
+          expEl.innerHTML = '<strong>为什么慢？</strong> 真卡实测揭露得一清二楚：单专家 Gate（<code class="font-mono">512×2048</code> NVFP4）仅 0.56 MiB，36 个 SM 刚热身完就收工，Eager 下 37 次发射气泡直接拖到 <strong>408.91 µs</strong>；即便包进 CUDA Graph 也只能跑到 <strong>100.06 µs (159.23 GB/s)</strong>！';
+        } else if (moeMode === 'fused') {
+          titleEl.textContent = '5.1 Decode 融合版：5060 Ti 实测 50.78 µs · 313.75 GB/s（min 326.08 GB/s）！';
+          metaEl.textContent = '1 次 Cooperative Launch · 91 regs / 4 KB SMEM / 0 spill · cos=0.9999988 PASS';
+          statsEl.innerHTML =
+            '<div class="p-2.5 rounded-lg border border-[var(--card-border)] bg-[var(--content)] flex justify-between"><span>5060 Ti 实测延迟（Eager / Graph）</span><span class="font-mono font-bold text-[var(--success)]">51.20 µs (7.99×) / 50.78 µs (1.97×)</span></div>' +
+            '<div class="p-2.5 rounded-lg border border-[var(--card-border)] bg-[var(--content)] flex justify-between"><span>实测有效带宽（中位 / 最佳）</span><span class="font-mono font-bold text-[var(--success)]">313.75 / 326.08 GB/s (81.9% D2D)</span></div>' +
+            '<div class="p-2.5 rounded-lg border border-[var(--card-border)] bg-[var(--content)] flex justify-between"><span>vs FP64 精度 &amp; 外部靶子</span><span class="font-mono text-[var(--primary)]">max=0.0019 PASS · 稳入 Infernix 靶区</span></div>';
+          expEl.className = 'p-3 rounded-xl border text-xs leading-relaxed tint-ok';
+          expEl.innerHTML = '<strong>真卡实测验证：</strong> 仅 <strong>91 regs / 4 KB SMEM / 0 spill</strong>！输入 <code class="font-mono">x[2048]</code> 只读进 SMEM 一次，Gate+Up 576 B 交错瓦片在寄存器算完 <code class="font-mono">SiLU(g)*u</code>，跨 CTA 栅栏后用 <code class="font-mono">ld.global.cg</code> 算完 Down 确定性累加——Eager 暴提 <strong>7.99×</strong>，CUDA Graph 达 <strong>313.75 GB/s</strong>（最佳 <strong>326.08 GB/s</strong>）稳入 Infernix 308–392 GB/s 靶区！';
+        } else {
+          titleEl.textContent = '5.1 Prefill 批处理路径：5060 Ti 实测 153.68 TF（Down 149.71 TF = 174.3% 79d）！';
+          metaEl.textContent = '109 regs / 41.5 KB SMEM / 0 spill · mxf4nvf4.m16n8k64 · 全档 cos≥0.9999986 PASS';
+          statsEl.innerHTML =
+            '<div class="p-2.5 rounded-lg border border-[var(--card-border)] bg-[var(--content)] flex justify-between"><span>Gate/Up (8×512×512×2048)</span><span class="font-mono font-bold text-[var(--primary)]">63.55 µs · 135.16 TF (pk 142.41)</span></div>' +
+            '<div class="p-2.5 rounded-lg border border-[var(--card-border)] bg-[var(--content)] flex justify-between"><span>Fused Gate+Up / Down 实测</span><span class="font-mono font-bold text-[var(--success)]">153.68 TF / 149.71 TF (174.3% 79d!)</span></div>' +
+            '<div class="p-2.5 rounded-lg border border-[var(--card-border)] bg-[var(--content)] flex justify-between"><span>完整 T=512 Prefill MoE 流水线</span><span class="font-mono font-bold text-[var(--primary)]">455.70 µs (63.62 TF, 1123.6 ktok/s)</span></div>';
+          expEl.className = 'p-3 rounded-xl border text-xs leading-relaxed tint-pri';
+          expEl.innerHTML = '<strong>真卡实测验证：</strong> 原生 <code class="font-mono">mxf4nvf4.m16n8k64</code>（<strong>109 regs / 0 spill</strong>）在 8×512×1024×2048 融合 Gate+Up 上跑出 <strong>153.68 TF</strong>，在 Down 投影（8×512×2048×512）上跑出 <strong>149.71 TF（峰值 156.61 TF，达 CUTLASS 79d 的 174.3%！）</strong>，完整 T=512 Permute+GEMM+SwiGLU+Unpermute 仅 <strong>455.70 µs（cos=0.999771 PASS）</strong>！';
+        }
+
+        // Render 9 path selector pills
+        const pillsEl = document.getElementById('moe-path-pills');
+        pillsEl.innerHTML = '';
+        const allBtn = document.createElement('button');
+        allBtn.className = 'px-2 py-0.5 rounded border cursor-pointer font-mono ' +
+          (moeSelectedPath === -1 ? 'tint-pri text-[var(--primary)] font-bold' : 'bg-[var(--secondary)] border-[var(--border)]');
+        allBtn.textContent = '全部 9 路';
+        allBtn.onclick = () => { moeSelectedPath = -1; renderMoe(); };
+        pillsEl.appendChild(allBtn);
+
+        pathNames.forEach((name, idx) => {
+          const btn = document.createElement('button');
+          btn.className = 'px-2 py-0.5 rounded border cursor-pointer font-mono ' +
+            (moeSelectedPath === idx ? 'font-bold text-white' : 'bg-[var(--content)] border-[var(--card-border)]');
+          if (moeSelectedPath === idx) {
+            btn.style.background = pathColors[idx];
+            btn.style.borderColor = pathColors[idx];
+          }
+          btn.textContent = name;
+          btn.onclick = () => { moeSelectedPath = idx; renderMoe(); };
+          pillsEl.appendChild(btn);
+        });
+
+        // Render 36 SMs (each SM holds 4 CTAs = 144 CTAs total -> 16 CTAs per path -> each path spans 4 SMs cleanly)
+        const smGrid = document.getElementById('moe-sm-grid');
+        smGrid.innerHTML = '';
+        for (let sm = 0; sm < 36; sm++) {
+          const pathIdx = Math.floor(sm / 4); // 36 / 9 = 4 SMs (16 CTAs) per active path!
+          const cell = document.createElement('div');
+          cell.className = 'sm-cell';
+          const active = (moeMode === 'serial') ? (sm < 18) : (moeSelectedPath === -1 || moeSelectedPath === pathIdx);
+          if (moeMode === 'serial') {
+            cell.style.background = active ? 'color-mix(in srgb, var(--error) 22%, transparent)' : 'var(--content)';
+            cell.style.borderColor = active ? 'var(--error)' : 'var(--card-border)';
+            cell.innerHTML = '<div>S' + sm + '</div><div style="font-size:9px;opacity:0.8">' + (active ? '忙' : '闲') + '</div>';
+          } else {
+            cell.style.background = active ? ('color-mix(in srgb, ' + pathColors[pathIdx] + ' 26%, transparent)') : 'var(--content)';
+            cell.style.borderColor = active ? pathColors[pathIdx] : 'var(--card-border)';
+            cell.style.opacity = active ? '1' : '0.35';
+            cell.innerHTML = '<div class="font-bold">S' + sm + '</div><div style="font-size:9px">' + pathNames[pathIdx] + '</div>';
+          }
+          smGrid.appendChild(cell);
+        }
+      }
+
+      document.querySelectorAll('.moe-mode-btn').forEach((b) => {
+        b.onclick = () => { moeMode = b.dataset.moe; moeTick = 100; renderMoe(); };
+      });
+      document.getElementById('moe-play').onclick = () => {
+        if (moeTimer) { clearInterval(moeTimer); moeTimer = null; }
+        moeTick = 0;
+        renderMoe();
+        moeTimer = setInterval(() => {
+          moeTick += 4;
+          if (moeTick >= 100) {
+            moeTick = 100;
+            clearInterval(moeTimer);
+            moeTimer = null;
+          }
+          renderMoe();
+        }, 70);
+      };
+      renderMoe();
+
+      // ==================== TAB 2A: 16 GB VRAM Budget ====================
+      let vramPlan = '40l';
+      const vramPlans = {
+        oom: {
+          title: '❌ 全 40 层纯 NVFP4（4.5 bpw）直接塞卡',
+          total: '21.10 GiB / 16.00 GiB（超支 +5.10 GiB → OOM 拒载！）',
+          totalClass: 'text-[var(--error)]',
+          capGiB: 22.0,
+          segs: [
+            { name: 'WDDM 桌面', gib: 2.30, color: 'var(--muted-foreground)' },
+            { name: '40L×256 专家 (NVFP4)', gib: 17.28, color: 'var(--error)' },
+            { name: '稠密/共享/LM Head', gib: 1.04, color: 'var(--chart-1)' },
+            { name: '状态+KV+Arena', gib: 0.48, color: 'var(--chart-4)' }
+          ],
+          explainClass: 'tint-err',
+          explain: '<strong>为什么塞不下？</strong> Qwen4-35B-A3B 光是 40 层 × 256 个路由专家就有 322 亿参数。如果全部存成 4.5 bpw NVFP4，单专家 1.6875 MiB × 10,240 = <strong>17.28 GiB</strong>，还没算 WDDM 桌面和稠密层就已经超出 16 GB 物理显存！这就是为什么开源冠军 <code class="font-mono">UD-IQ2_XS (2.31 bpw, 12.06 GiB)</code> 和 <code class="font-mono">EXL3-v2 (2.66 bpw, 13.65 GiB)</code> 都必须把专家压到 ~2.3–2.7 bpw。'
+        },
+        '4l': {
+          title: '🔬 5.2 四层完整超级块验证（3×GDN + 1×QSA + 4×256 专家，纯 NVFP4）',
+          total: 'StaticArena 1811.2 MiB · 实测 484.51 µs · PyTorch 4L 全 PASS！',
+          totalClass: 'text-[var(--primary)]',
+          capGiB: 15.93,
+          segs: [
+            { name: 'WDDM/上下文', gib: 1.69, color: 'var(--muted-foreground)' },
+            { name: '4L×256 专家 (NVFP4)', gib: 1.65, color: 'var(--primary)' },
+            { name: '4L 稠密/状态/Arena', gib: 0.12, color: 'var(--chart-2)' },
+            { name: '剩余空闲显存', gib: 12.47, color: 'color-mix(in srgb, var(--success) 16%, var(--content))', fg: 'var(--success)' }
+          ],
+          explainClass: 'tint-pri',
+          explain: '<strong>真卡实测已全绿 PASS：</strong> 完整 4 层（<code class="font-mono">[GDN, GDN, GDN, QSA]</code>）全部装入 <strong>1811.2 MiB StaticArena</strong>（0 运行时分配），冷 L2 CUDA Graph 仅 <strong>484.51 µs（min 480.83 µs）</strong>！<code class="font-mono">verify/verify_4layer.py</code> PyTorch FP32 逐层裁判（4 层 × 4 步）<strong>Router Top-8 16/16 精确一致</strong>，L0→L3 输出 <code class="font-mono">cos = 0.9999969 / 0.9999941 / 0.9999919 / 0.9999891</code>（max_abs 0.0092→0.0327）全部 PASS！'
+        },
+        '40l': {
+          title: '🏆 5.3 / 5.5 四十层满血整机（NVFP4 稠密+共享 + Q2_G32 2.25 bpw 10,240 独立专家）',
+          total: '实测 12.09 / 15.93 GiB（StaticArena 10.40 GiB，留出 3.84 GiB 余量，零 OOM！）',
+          totalClass: 'text-[var(--success)]',
+          capGiB: 15.93,
+          segs: [
+            { name: 'WDDM/CUDA 上下文', gib: 1.69, color: 'var(--muted-foreground)' },
+            { name: '40L×256 专家 (Q2_G32)', gib: 8.44, color: 'var(--primary)' },
+            { name: 'NVFP4 稠密/共享/LM', gib: 1.04, color: 'var(--chart-1)' },
+            { name: 'Prefill 副本', gib: 0.65, color: 'var(--chart-5)' },
+            { name: 'GDN/KV/L1/Arena', gib: 0.27, color: 'var(--chart-4)' },
+            { name: '实测剩余显存', gib: 3.84, color: 'color-mix(in srgb, var(--success) 20%, var(--content))', fg: 'var(--success)' }
+          ],
+          explainClass: 'tint-ok',
+          explain: '<strong>真卡实测 12.09 / 15.93 GiB + 峰值 Host RAM 仅 285.3 MiB：</strong> 40 × 256 = <strong>10,240 个独立路由专家</strong>（Q2_G32 8.44 GiB）+ NVFP4 稠密/共享/248k LM Head + 61.875 MiB GDN 状态/快照 + 64 MiB Engram L1 池全部稳住 <strong>StaticArena 10.40 GiB</strong>！真卡跑出 <strong>TG128 181.44 tok/s</strong>（带真盘 O_DIRECT <strong>115.61 tok/s</strong>）与 <strong>PP2048 5,332.46 tok/s</strong>，全程 <code class="font-mono">oom_kill=0</code>！'
+        }
+      };
+
+      function renderVram() {
+        document.querySelectorAll('.plan-btn').forEach((b) => {
+          const on = b.dataset.plan === vramPlan;
+          b.className = 'plan-btn px-3 py-1.5 rounded-lg font-semibold border cursor-pointer ' +
+            (on ? 'tint-pri text-[var(--primary)]' : 'bg-[var(--secondary)] text-[var(--secondary-foreground)] border-[var(--border)]');
+        });
+        const p = vramPlans[vramPlan];
+        document.getElementById('vram-plan-title').textContent = p.title;
+        const totEl = document.getElementById('vram-plan-total');
+        totEl.textContent = p.total;
+        totEl.className = 'font-mono font-bold ' + p.totalClass;
+
+        const bar = document.getElementById('vram-stacked');
+        const leg = document.getElementById('vram-legend');
+        bar.innerHTML = '';
+        leg.innerHTML = '';
+        p.segs.forEach((s) => {
+          const pct = (s.gib / p.capGiB) * 100;
+          const d = document.createElement('div');
+          d.className = 'vram-seg';
+          d.style.width = pct.toFixed(2) + '%';
+          d.style.background = s.color;
+          d.style.color = s.fg || '#fff';
+          d.textContent = pct >= 9 ? (s.gib.toFixed(2) + 'G') : '';
+          d.title = s.name + ': ' + s.gib.toFixed(2) + ' GiB';
+          bar.appendChild(d);
+
+          const l = document.createElement('div');
+          l.className = 'p-2 rounded-lg border border-[var(--card-border)] bg-[var(--content)] flex items-center gap-1.5';
+          l.innerHTML = '<span style="width:10px;height:10px;border-radius:3px;flex-shrink:0;background:' + s.color + '"></span>' +
+                        '<div class="min-w-0"><div class="truncate font-semibold">' + s.name + '</div><div class="font-mono text-[var(--muted-foreground)]">' + s.gib.toFixed(2) + ' GiB</div></div>';
+          leg.appendChild(l);
+        });
+        const exp = document.getElementById('vram-explain');
+        exp.className = 'p-3 rounded-xl border text-xs leading-relaxed ' + p.explainClass;
+        exp.innerHTML = p.explain;
+      }
+      document.querySelectorAll('.plan-btn').forEach((b) => {
+        b.onclick = () => { vramPlan = b.dataset.plan; renderVram(); };
+      });
+      renderVram();
+
+      // ==================== TAB 2B: DirectIO Engram ====================
+      let dioMode = 'dio_miss';
+      function renderDio() {
+        document.querySelectorAll('.dio-btn').forEach((b) => {
+          const on = b.dataset.dio === dioMode;
+          b.className = 'dio-btn px-3 py-1.5 rounded-lg font-semibold border cursor-pointer ' +
+            (on ? 'tint-pri text-[var(--primary)]' : 'bg-[var(--secondary)] text-[var(--secondary-foreground)] border-[var(--border)]');
+        });
+        const gpuTrack = document.getElementById('dio-gpu-track');
+        const ioTrack = document.getElementById('dio-io-track');
+        const ioLbl = document.getElementById('dio-io-label');
+        const hitSum = document.getElementById('dio-hit-summary');
+        const headsGrid = document.getElementById('dio-heads-grid');
+        const ramVal = document.getElementById('dio-ram-val');
+        const ramBar = document.getElementById('dio-ram-bar');
+        const exp = document.getElementById('dio-explain');
+
+        let hits = 0;
+        if (dioMode === 'mmap') {
+          buildGanttTrack(gpuTrack, [
+            { left: 0.5, width: 22, bg: 'var(--chart-1)', label: 'Layer 0' },
+            { left: 23,  width: 22, bg: 'var(--chart-1)', label: 'Layer 1' },
+            { left: 45.5, width: 18, bg: 'var(--error)', label: '缺页卡顿！' },
+            { left: 64,  width: 35, bg: 'var(--primary)', label: 'Layer 2 ~ 39' }
+          ], 100);
+          buildGanttTrack(ioTrack, [
+            { left: 45.5, width: 18, bg: 'var(--error)', label: 'Page Cache 暴涨 → 逼近 15 GiB OOM' }
+          ], 100);
+          ioLbl.textContent = '同步缺页中断 · 污染 Linux Page Cache';
+          ioLbl.className = 'font-mono text-[var(--error)]';
+          hits = 0;
+          ramVal.textContent = '~12.75 GiB（极危！）';
+          ramVal.className = 'font-mono font-bold text-[var(--error)]';
+          ramBar.style.width = '85%';
+          ramBar.style.background = 'var(--error)';
+          exp.className = 'p-3 rounded-xl border text-xs leading-relaxed tint-err';
+          exp.innerHTML = '<strong>为什么严禁直接 mmap 10 GB 文件？</strong> WSL2 宿主机内存仅 <strong>15 GiB</strong>！HANDOFF.md 实测 <code class="font-mono">llama.cpp mmap</code> 峰值吃掉 <strong>12.75 GiB RSS</strong>，极易触发 <code class="font-mono">init.scope oom_kill=1</code> 毒化整台 WSL2 虚拟机！';
+        } else if (dioMode === 'dio_miss') {
+          buildGanttTrack(gpuTrack, [
+            { left: 0.5, width: 25, bg: 'var(--chart-1)', label: 'Graph A: Layer 0 (GDN+MoE)' },
+            { left: 26,  width: 25, bg: 'var(--chart-1)', label: 'Layer 1 (GDN+MoE)' },
+            { left: 51.5, width: 4, bg: 'var(--success)', label: '注入' },
+            { left: 56,  width: 43, bg: 'var(--primary)', label: 'Graph B: Layer 2 ~ 39 + LM Head' }
+          ], 100);
+          buildGanttTrack(ioTrack, [
+            { left: 0.5, width: 38, bg: 'var(--warning)', label: '后台线程 O_DIRECT 4KB pread (未命中头)' },
+            { left: 39,  width: 8,  bg: 'var(--success)', label: 'io_stream H2D' }
+          ], 100);
+          ioLbl.textContent = '实测：Layer 0~1 异步掩蔽后关键路径仅等 75.40 µs/tok！';
+          ioLbl.className = 'font-mono text-[var(--success)]';
+          hits = 11;
+          ramVal.textContent = '实测 VmRSS 163.5 MiB / 峰值 285.3 MiB（比 dio 省 5×！）';
+          ramVal.className = 'font-mono font-bold text-[var(--success)]';
+          ramBar.style.width = '2%';
+          ramBar.style.background = 'var(--success)';
+          exp.className = 'p-3 rounded-xl border text-xs leading-relaxed tint-war';
+          exp.innerHTML = '<strong>真盘 9.835 GiB <code class="font-mono">O_DIRECT</code> 实测：</strong> 实盘打开 160,003,584 行 <code class="font-mono">ngram_embedding.safetensors</code>（128 个 shard，绕过 Linux Page Cache）——冷随机 1024 次读中位 <strong>3393.6 µs/tok</strong>，Zipfian 512 tok 均值 <strong>3018.2 µs/tok</strong>（L1 命中率 5.64%）；经 <code class="font-mono">Graph A (Layer 0~1)</code> + 后台 <code class="font-mono">pthread</code> 重叠后，<strong>主线程关键路径等待骤降至 75.40 µs/tok</strong>，整机带真盘 O_DIRECT 跑出 <strong>115.61 tok/s</strong>，Host 峰值仅 <strong>285.3 MiB</strong>！';
+        } else {
+          buildGanttTrack(gpuTrack, [
+            { left: 0.5, width: 25, bg: 'var(--chart-1)', label: 'Graph A: Layer 0 (GDN+MoE)' },
+            { left: 26,  width: 25, bg: 'var(--chart-1)', label: 'Layer 1 (GDN+MoE)' },
+            { left: 51.5, width: 3.5, bg: 'var(--success)', label: 'L1直取' },
+            { left: 55.5, width: 43.5, bg: 'var(--primary)', label: 'Graph B: Layer 2 ~ 39 + LM Head' }
+          ], 100);
+          buildGanttTrack(ioTrack, [
+            { left: 0.5, width: 8, bg: 'var(--success)', label: '16/16 L1 命中 (0 SSD!)' }
+          ], 100);
+          ioLbl.textContent = '0 字节 SSD 读盘 · 16-Head 独立分区 L1 零撞槽';
+          ioLbl.className = 'font-mono text-[var(--success)]';
+          hits = 16;
+          ramVal.textContent = '实测 VmRSS 163.5 MiB / 峰值 285.3 MiB（极省！）';
+          ramVal.className = 'font-mono font-bold text-[var(--success)]';
+          ramBar.style.width = '2%';
+          ramBar.style.background = 'var(--success)';
+          exp.className = 'p-3 rounded-xl border text-xs leading-relaxed tint-ok';
+          exp.innerHTML = '<strong>64 MiB 16-Head 分区 VRAM L1 池：</strong> 262,144 个槽位严格切分为 <strong>16 × 16,384 互不相交直映区</strong>（彻底消灭同 token 16 头撞槽覆盖）。全命中时 <strong>0 次磁盘 I/O</strong>，单 CTA 核函数在显存原地拼接 2048 维直注 Layer 2，全速 40L Decode 实测可达 <strong>181.44 tok/s</strong>！';
+        }
+
+        hitSum.textContent = '命中 ' + hits + ' / 16 头（' + Math.round((hits / 16) * 100) + '%）';
+        hitSum.className = 'font-mono font-bold ' + (hits === 16 ? 'text-[var(--success)]' : (hits > 0 ? 'text-[var(--warning)]' : 'text-[var(--error)]'));
+
+        headsGrid.innerHTML = '';
+        for (let h = 0; h < 16; h++) {
+          const isHit = h < hits;
+          const c = document.createElement('div');
+          c.className = 'sm-cell ' + (isHit ? 'tint-ok text-[var(--success)] font-bold' : 'tint-war text-[var(--warning)]');
+          c.innerHTML = '<div>H' + h + ' (' + (h < 8 ? '2g' : '3g') + ')</div><div style="font-size:9px">' + (isHit ? 'L1 命中' : 'SSD 66B') + '</div>';
+          headsGrid.appendChild(c);
+        }
+      }
+      document.querySelectorAll('.dio-btn').forEach((b) => {
+        b.onclick = () => { dioMode = b.dataset.dio; renderDio(); };
+      });
+      renderDio();
+
+      // ==================== TAB 3: 5.4 MTP Rewind Simulator ====================
+      let mtpStep = 0;
+      const mtpConfigs = [
+        {
+          ring: 'ring_pos = 2 (已存档)',
+          ringClass: 'pill-pri',
+          stateBadge: '30 层干净基线状态 S₀',
+          stateClass: 'text-[var(--primary)]',
+          cellMode: 'clean',
+          vaultText: '🔒 已锁定快照 S₀ (60 MiB GDN + 1.875 MiB Conv + ring_pos=2)',
+          vaultClass: 'tint-pri text-[var(--primary)]',
+          diffVal: '基线就绪',
+          diffClass: 'text-[var(--primary)]',
+          tokens: [
+            { txt: 'Qwen4', cls: 'tint-ok text-[var(--success)]' },
+            { txt: 'runs', cls: 'tint-ok text-[var(--success)]' },
+            { txt: '📸 快照点 S₀', cls: 'tint-pri text-[var(--primary)] font-bold' }
+          ],
+          explainClass: 'tint-pri',
+          explain: '<strong>第 ① 步：起跑前先存档（<code class="font-mono">gdn_bank30_snapshot</code>）。</strong> 在 MTP 投机猜词前，单个 128-bit 向量拷贝核把 30 层连续的 61.875 MiB 状态一键备份到静态显存池的快照区——<strong>5060 Ti 真卡实测仅 340.93 µs（380.61 GB/s，99.4% D2D 物理极限！）</strong>，同时记下 <code class="font-mono">snap_ring_pos = 2</code>。'
+        },
+        {
+          ring: 'ring_pos = 0 (步进 +2)',
+          ringClass: 'pill-ok',
+          stateBadge: '30 层全部推进到 S₂（白赚 2 词！）',
+          stateClass: 'text-[var(--success)]',
+          cellMode: 'accept',
+          vaultText: '✅ 无需回滚！草稿全部通过 40 层一次性验真',
+          vaultClass: 'tint-ok text-[var(--success)]',
+          diffVal: '0 回滚开销 · 直接收割 3 词！',
+          diffClass: 'text-[var(--success)]',
+          tokens: [
+            { txt: 'Qwen4', cls: 'tint-ok text-[var(--success)]' },
+            { txt: 'runs', cls: 'tint-ok text-[var(--success)]' },
+            { txt: 'fast ✓', cls: 'tint-ok text-[var(--success)] font-bold' },
+            { txt: 'on ✓', cls: 'tint-ok text-[var(--success)] font-bold' },
+            { txt: '5060Ti ✓', cls: 'tint-ok text-[var(--success)] font-bold' }
+          ],
+          explainClass: 'tint-ok',
+          explain: '<strong>第 ② 步：如果 2 个草稿词全部猜中！</strong> 40 层大模型一次打包验证全通过，连带吐出第 3 个奖励词，完全不需要触发回滚，吞吐直接大幅起飞！'
+        },
+        {
+          ring: 'ring_pos = 0 (已被错词推偏！)',
+          ringClass: 'pill-err',
+          stateBadge: '⚠️ 30 层记忆本已被 2 个错词污染！',
+          stateClass: 'text-[var(--error)]',
+          cellMode: 'dirty',
+          vaultText: '🛡️ 保险箱 S₀ 完好无损（静候一键倒带！）',
+          vaultClass: 'tint-war text-[var(--warning)]',
+          diffVal: '状态已偏离（max_diff > 0.01）',
+          diffClass: 'text-[var(--error)]',
+          tokens: [
+            { txt: 'Qwen4', cls: 'tint-ok text-[var(--success)]' },
+            { txt: 'runs', cls: 'tint-ok text-[var(--success)]' },
+            { txt: 'slowly ✗ (错词1)', cls: 'tint-err text-[var(--error)] font-bold' },
+            { txt: 'maybe ✗ (错词2)', cls: 'tint-err text-[var(--error)] font-bold' }
+          ],
+          explainClass: 'tint-err',
+          explain: '<strong>第 ③ 步：惨了，猜错 2 步！</strong> GDN 是“原地擦写记事本”（<code class="font-mono">S_t = exp(g)S_{t-1} + β·k⊗(v-S^T k)</code>），错词 1 和错词 2 已经把 30 层共 60 MiB 的 FP32 矩阵和 30 个短卷积环全部改脏。如果不回滚，后续所有生成都会胡言乱语！'
+        },
+        {
+          ring: 'ring_pos = 2 → 0 (完美复原重算)',
+          ringClass: 'pill-ok',
+          stateBadge: '✨ 已回滚 S₀ 并用真词重算完毕！',
+          stateClass: 'text-[var(--success)]',
+          cellMode: 'restored',
+          vaultText: '⏪ gdn_bank30_rewind 61.875 MiB → 与从未猜错逐位 100% 相同',
+          vaultClass: 'tint-ok text-[var(--success)]',
+          diffVal: 'max_abs_err = 0.000000 (0 bit diff!)',
+          diffClass: 'text-[var(--success)]',
+          tokens: [
+            { txt: 'Qwen4', cls: 'tint-ok text-[var(--success)]' },
+            { txt: 'runs', cls: 'tint-ok text-[var(--success)]' },
+            { txt: '⏪ 回滚 S₀', cls: 'tint-pri text-[var(--primary)] font-bold' },
+            { txt: 'fast ✓ (真词1)', cls: 'tint-ok text-[var(--success)] font-bold' },
+            { txt: 'on ✓ (真词2)', cls: 'tint-ok text-[var(--success)] font-bold' }
+          ],
+          explainClass: 'tint-ok',
+          explain: '<strong>第 ④ 步：一键时光倒流（<code class="font-mono">gdn_bank30_rewind</code>）！</strong> 单个 128-bit 拷贝核在 <strong>5060 Ti 真卡实测仅 343.60 µs（377.65 GB/s，98.6% D2D！）</strong> 内把 30 层 GDN + Conv1D 完整还原回 <code class="font-mono">S₀</code>（QSA KV Cache O(1) 退回长度指针），随后喂入真词重算——5.4 真卡裁判逐字节核验全部 <strong>61.875 MiB 状态 + 输出张量</strong>，实测 <strong><code class="font-mono">max_abs_err=0.000000 | out_bit_diff=0 | state_byte_diff=0</code>（逐位 100% 一致 PASS！）</strong>'
+        }
+      ];
+
+      function renderMtp() {
+        document.querySelectorAll('.mtp-btn').forEach((b) => {
+          const on = Number(b.dataset.step) === mtpStep;
+          b.className = 'mtp-btn px-3 py-1.5 rounded-lg font-semibold border cursor-pointer ' +
+            (on ? 'tint-pri text-[var(--primary)]' : 'bg-[var(--secondary)] text-[var(--secondary-foreground)] border-[var(--border)]');
+        });
+        const cfg = mtpConfigs[mtpStep];
+        const ringEl = document.getElementById('mtp-ring-badge');
+        ringEl.textContent = cfg.ring;
+        ringEl.className = 'font-mono px-2 py-0.5 rounded-full font-bold ' + cfg.ringClass;
+
+        const stEl = document.getElementById('mtp-state-badge');
+        stEl.textContent = cfg.stateBadge;
+        stEl.className = 'font-mono font-bold ' + cfg.stateClass;
+
+        const tokEl = document.getElementById('mtp-tokens');
+        tokEl.innerHTML = '';
+        cfg.tokens.forEach((t) => {
+          const sp = document.createElement('span');
+          sp.className = 'px-2.5 py-1 rounded-lg border font-mono ' + t.cls;
+          sp.textContent = t.txt;
+          tokEl.appendChild(sp);
+        });
+
+        const grid = document.getElementById('mtp-layers-grid');
+        grid.innerHTML = '';
+        for (let i = 0; i < 30; i++) {
+          const c = document.createElement('div');
+          let cls = 'tint-pri text-[var(--primary)]';
+          let tag = 'S₀';
+          if (cfg.cellMode === 'accept') { cls = 'tint-ok text-[var(--success)] font-bold'; tag = 'S₂✓'; }
+          else if (cfg.cellMode === 'dirty') { cls = 'tint-err text-[var(--error)] font-bold'; tag = '脏✗'; }
+          else if (cfg.cellMode === 'restored') { cls = 'tint-ok text-[var(--success)] font-bold'; tag = '0bit✓'; }
+          c.className = 'state-cell ' + cls;
+          c.innerHTML = '<div>G' + i + '</div><div style="font-size:9px">' + tag + '</div>';
+          grid.appendChild(c);
+        }
+
+        const vault = document.getElementById('mtp-vault');
+        vault.textContent = cfg.vaultText;
+        vault.className = 'p-2.5 rounded-lg border font-mono text-center ' + cfg.vaultClass;
+
+        const diff = document.getElementById('mtp-diff-val');
+        diff.textContent = cfg.diffVal;
+        diff.className = 'font-mono font-bold ' + cfg.diffClass;
+
+        const exp = document.getElementById('mtp-explain');
+        exp.className = 'p-3 rounded-xl border text-xs leading-relaxed ' + cfg.explainClass;
+        exp.innerHTML = cfg.explain;
+      }
+
+      document.querySelectorAll('.mtp-btn').forEach((b) => {
+        b.onclick = () => { mtpStep = Number(b.dataset.step); renderMtp(); };
+      });
+      renderMtp();
+    })();
+  </script>
+
+  <!-- 统一暗亮主题切换并派发 themechange -->
+  <script>
+    (function () {
+      var btn = document.getElementById('v-theme-btn');
+      function syncLabel() {
+        var cur = document.documentElement.getAttribute('data-theme') || 'dark';
+        if (btn) btn.textContent = cur === 'dark' ? '☀️ 切换亮色' : '🌙 切换暗色';
+      }
+      syncLabel();
+      if (btn) {
+        btn.addEventListener('click', function () {
+          var cur = document.documentElement.getAttribute('data-theme') || 'dark';
+          var next = cur === 'dark' ? 'light' : 'dark';
+          document.documentElement.setAttribute('data-theme', next);
+          try { localStorage.setItem('qwen4-sm120-theme', next); } catch (e) {}
+          syncLabel();
+          window.dispatchEvent(new Event('themechange'));
+        });
+      }
+    })();
+  </script>
+</body>
+</html>

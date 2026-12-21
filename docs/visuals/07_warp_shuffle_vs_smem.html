@@ -1,0 +1,229 @@
+<!DOCTYPE html>
+<html lang="zh-CN" data-theme="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>07 · 抄黑板全班刹车 vs Warp Shuffle 口袋直连 | qwen4-sm120 离线互动图解</title>
+  <script>
+    (function () {
+      try {
+        var t = localStorage.getItem('qwen4-sm120-theme') || 'dark';
+        document.documentElement.setAttribute('data-theme', t);
+      } catch (e) {
+        document.documentElement.setAttribute('data-theme', 'dark');
+      }
+    })();
+  </script>
+  <link rel="stylesheet" href="./shared_theme.css" />
+<style>
+    .tint-ok  { background: color-mix(in srgb, var(--success) 15%, transparent); border-color: var(--success); }
+    .tint-war { background: color-mix(in srgb, var(--warning) 16%, transparent); border-color: var(--warning); }
+    .tint-pri { background: color-mix(in srgb, var(--primary) 16%, transparent); border-color: var(--primary); }
+    .tint-mut { background: color-mix(in srgb, var(--muted-foreground) 8%, transparent); border-color: var(--card-border); }
+    .pill-ok  { background: color-mix(in srgb, var(--success) 18%, transparent); color: var(--success); }
+    .pill-war { background: color-mix(in srgb, var(--warning) 18%, transparent); color: var(--warning); }
+    .smooth { transition: all 220ms ease; }
+  </style>
+</head>
+<body class="bg-[var(--background)] text-[var(--foreground)] antialiased m-0 p-0">
+  <nav class="v-topbar" aria-label="课程导航">
+    <div class="v-topbar-inner">
+      <div class="v-nav-group">
+        <a class="v-nav-btn" href="./index.html">← 返回课程总目录</a>
+        <a class="v-nav-btn v-nav-btn-pri" href="../../LEARNING_GRAPH.html#1.4">🕸️ 打开知识网</a>
+      </div>
+      <div class="v-crumb">
+        <span class="v-crumb-badge">07 / 22</span>
+        <span>1.4 预习 · 寄存器直连</span>
+      </div>
+      <div class="v-nav-group">
+        <a class="v-nav-btn" href="./06_qwen4_layer_shapes.html" title="上一节：1 层 Qwen4 主投影 / MoE Gate&amp;Up / Down 流水线">‹ 06</a>
+        <a class="v-nav-btn" href="./08_v2_vec128_bench.html" title="下一节：v2 128-bit 向量化战报：首次 107.7% 反超 cuBLASLt">08 ›</a>
+        <button id="v-theme-btn" type="button" class="v-nav-btn">☀️ 切换亮色</button>
+      </div>
+    </div>
+  </nav>
+  <main class="v-shell">
+    <header class="v-page-head">
+      <div class="v-page-meta">
+        <span>1.4 预习 · 寄存器直连</span>
+        <a class="v-crumb-badge" href="../../LEARNING_GRAPH.html#1.4" title="在知识网中定位此节点">节点 1.4</a><a class="v-crumb-badge" href="../../LEARNING_GRAPH.html#XBAR" title="在知识网中定位此节点">节点 XBAR</a>
+        <span class="font-mono">BAR.SYNC 6→0 · STS+LDS 17→0 · SHFL 5 条</span>
+      </div>
+      <h1 class="v-page-title">07 · 抄黑板全班刹车 vs Warp Shuffle 口袋直连</h1>
+      <p class="v-page-sub">动态对比共享内存归约（写黑板 + 全班栅栏刹车）与 __shfl_xor_sync 5 轮蝴蝶折叠（0 SMEM / 0 栅栏）的速度差距。</p>
+    </header>
+
+    <section class="v-stage-card">
+<div class="py-1.5 space-y-2.5 min-w-0">
+    <!-- 唯一紧凑控制栏 -->
+    <div class="flex flex-wrap items-center justify-between gap-2 pb-2 border-b border-[var(--card-border)] text-xs">
+      <div class="flex flex-wrap items-center gap-1.5">
+        <button id="btn-smem" type="button" class="px-2.5 py-1 rounded-md font-semibold border cursor-pointer">v1/v2：抄黑板 + 全班刹车</button>
+        <button id="btn-shfl" type="button" class="px-2.5 py-1 rounded-md font-semibold border cursor-pointer">v3 预告：Warp Shuffle 传纸条</button>
+        <button id="btn-step" type="button" class="px-2.5 py-1 rounded-md font-semibold bg-[var(--primary)] text-[var(--primary-foreground)] cursor-pointer">下一步对折 ▶</button>
+        <button id="btn-rst" type="button" class="px-2 py-1 rounded-md border border-[var(--border)] bg-[var(--secondary)] text-[var(--secondary-foreground)] cursor-pointer">重来</button>
+      </div>
+      <span id="cost-pill" class="px-2 py-0.5 rounded-full font-semibold"></span>
+    </div>
+
+    <!-- 8 个工人的随身口袋（演示 32 人小队的缩小版） -->
+    <div class="space-y-1.5">
+      <div class="flex items-center justify-between text-xs">
+        <span class="font-semibold">同小队 8 个工人的随身口袋（真卡 32 人，步长 16→8→4→2→1，这里演示 4→2→1）</span>
+        <span id="step-txt" class="font-mono font-semibold text-[var(--primary)]"></span>
+      </div>
+      <div id="workers" class="grid grid-cols-4 sm:grid-cols-8 gap-1.5"></div>
+    </div>
+
+    <!-- 中间通道对比：共享黑板 vs 口袋直连 -->
+    <div id="channel-box" class="p-2.5 rounded-lg border text-xs leading-relaxed"></div>
+
+    <!-- 底部一句话总结 -->
+    <div id="bottom-msg" class="pt-2 border-t border-[var(--card-border)] text-xs leading-relaxed"></div>
+  </div>
+    </section>
+
+    <footer class="v-pager">
+      <a class="v-pager-link" href="./06_qwen4_layer_shapes.html">← 上一节：06 · 1 层 Qwen4 主投影 / MoE Gate…</a>
+      <a class="v-pager-link" href="./index.html">📚 全部 22 个互动图解</a>
+      <a class="v-pager-link" href="./08_v2_vec128_bench.html">下一节：08 · v2 128-bit 向量化战报：首次 107.… →</a>
+    </footer>
+  </main>
+<script>
+    const INIT = [3, 1, 4, 2, 5, 1, 2, 6]; // 总和 = 24
+    const STRIDES = [4, 2, 1];
+    let mode = 'shfl'; // 'smem' | 'shfl'
+    let step = 0;      // 0=初始, 1=stride4完, 2=stride2完, 3=stride1完(出总和24)
+
+    function computeState(s) {
+      let arr = [...INIT];
+      for (let k = 0; k < s; k++) {
+        const st = STRIDES[k];
+        const next = [...arr];
+        if (mode === 'smem') {
+          for (let i = 0; i < st; i++) next[i] = arr[i] + arr[i + st];
+        } else {
+          // __shfl_xor_sync：两两互换相加，0号拿到总和（其实所有人都能拿到总和！）
+          for (let i = 0; i < 8; i++) next[i] = arr[i] + arr[i ^ st];
+        }
+        arr = next;
+      }
+      return arr;
+    }
+
+    function render() {
+      const bS = document.getElementById('btn-smem');
+      const bW = document.getElementById('btn-shfl');
+      bS.className = 'px-2.5 py-1 rounded-md font-semibold border cursor-pointer ' + (mode === 'smem' ? 'bg-[var(--primary)] text-[var(--primary-foreground)] border-[var(--primary)]' : 'border-[var(--border)] text-[var(--muted-foreground)]');
+      bW.className = 'px-2.5 py-1 rounded-md font-semibold border cursor-pointer ' + (mode === 'shfl' ? 'bg-[var(--primary)] text-[var(--primary-foreground)] border-[var(--primary)]' : 'border-[var(--border)] text-[var(--muted-foreground)]');
+
+      const pill = document.getElementById('cost-pill');
+      if (mode === 'smem') {
+        pill.className = 'px-2 py-0.5 rounded-full font-semibold pill-war';
+        pill.textContent = '1024 B 黑板 · 6 次全班刹车';
+      } else {
+        pill.className = 'px-2 py-0.5 rounded-full font-semibold pill-ok';
+        pill.textContent = '0 B 黑板 · 0 次全班刹车！';
+      }
+
+      const vals = computeState(step);
+      const nextStride = step < 3 ? STRIDES[step] : 0;
+      const done = step === 3;
+
+      document.getElementById('step-txt').textContent =
+        step === 0 ? '初始：各自算完自己的小计' :
+        done ? '完成！0号拿到总和 = 24 ✅' :
+        `已完成第 ${step}/3 次对折（刚合并步长 ${STRIDES[step - 1]}）`;
+
+      document.getElementById('btn-step').textContent =
+        done ? '已算完 (点重来)' : `执行第 ${step + 1} 步 (间隔 ${nextStride}) ▶`;
+
+      const wEl = document.getElementById('workers');
+      wEl.innerHTML = '';
+      for (let i = 0; i < 8; i++) {
+        const isFinalWinner = done && i === 0;
+        const isReceiver = !done && (mode === 'shfl' || i < nextStride);
+        const isDonor = !done && mode === 'smem' && i >= nextStride && i < nextStride * 2;
+        const isIdle = (mode === 'smem' && step > 0 && i >= STRIDES[Math.min(step - 1, 2)] && !done) || (done && mode === 'smem' && i > 0);
+
+        let cls = 'tint-mut text-[var(--muted-foreground)]';
+        let sub = '等待';
+        if (isFinalWinner) {
+          cls = 'tint-ok font-bold text-[var(--success)] scale-105';
+          sub = '写回 y!';
+        } else if (done && mode === 'shfl') {
+          cls = 'tint-ok text-[var(--success)]';
+          sub = '也有24';
+        } else if (mode === 'shfl' && !done) {
+          const partner = i ^ nextStride;
+          cls = 'tint-pri text-[var(--primary)]';
+          sub = `↔ ${partner}号`;
+        } else if (isReceiver) {
+          cls = 'tint-war text-[var(--warning)]';
+          sub = `← 抄${i + nextStride}号`;
+        } else if (isDonor) {
+          cls = 'tint-mut text-[var(--foreground)]';
+          sub = '写上黑板';
+        } else if (isIdle) {
+          cls = 'tint-mut opacity-45 text-[var(--muted-foreground)]';
+          sub = '已闲置';
+        }
+
+        const card = document.createElement('div');
+        card.className = 'smooth rounded-lg border p-1.5 text-center ' + cls;
+        card.innerHTML = `
+          <div class="text-xs opacity-80">${i}号</div>
+          <div class="text-base font-mono font-bold tabular-nums">${vals[i]}</div>
+          <div class="text-xs font-mono">${sub}</div>
+        `;
+        wEl.appendChild(card);
+      }
+
+      const ch = document.getElementById('channel-box');
+      const bm = document.getElementById('bottom-msg');
+      if (mode === 'smem') {
+        ch.className = 'p-2.5 rounded-lg border tint-war text-xs leading-relaxed';
+        ch.innerHTML =
+          '<strong>📋 车间公共黑板（Shared Memory = 1024 B）：</strong><br/>' +
+          '每对折 1 次都得先把数字写上黑板 → 喊一声 <code>__syncthreads()</code> <strong>让整间车间 8 个小队（256人）全部立定等最慢的</strong> → 再去黑板抄回来相加！在 <code>2048×512</code> 这种短活里，光喊“立定”就白白耽误不少微秒！';
+        bm.innerHTML =
+          '<span class="font-semibold text-[var(--warning)]">为什么 v1/v2 故意先用黑板？</span> 为了把每个优化拆开量体重！切到右边 <strong>「v3 预告：Warp Shuffle」</strong> 看看怎么彻底把黑板砸掉！';
+      } else {
+        ch.className = 'p-2.5 rounded-lg border tint-ok text-xs leading-relaxed';
+        ch.innerHTML =
+          '<strong>⚡ 随身口袋直连专线（<code>__shfl_xor_sync</code> · 0 字节黑板！）：</strong><br/>' +
+          '同 1 小队的 32 个人硬件上本来就肩并肩走，NVIDIA 直接在他们口袋之间焊了数据线！不用写黑板，更不用叫停车间里其他 7 个小队，<strong>5 条口袋直传指令直接求和</strong>，体检单上 <code>SMEM = 0 B, barriers = 0</code>！';
+        bm.innerHTML =
+          '<span class="font-semibold text-[var(--success)]">一招多用：</span>你刚看懂的这招 <strong>Warp Shuffle</strong> 不止是 <code>1.4 v3</code> 的主角，后面 <code>3.1 GDN 线性注意力</code> 和 <code>4.3 256选8专家路由</code> 全靠它在寄存器里飞速汇总！';
+      }
+    }
+
+    document.getElementById('btn-smem').onclick = () => { mode = 'smem'; step = 0; render(); };
+    document.getElementById('btn-shfl').onclick = () => { mode = 'shfl'; step = 0; render(); };
+    document.getElementById('btn-step').onclick = () => { if (step < 3) { step++; render(); } };
+    document.getElementById('btn-rst').onclick = () => { step = 0; render(); };
+    render();
+  </script>
+  <script>
+    (function () {
+      var btn = document.getElementById('v-theme-btn');
+      function syncLabel() {
+        var cur = document.documentElement.getAttribute('data-theme') || 'dark';
+        if (btn) btn.textContent = cur === 'dark' ? '☀️ 切换亮色' : '🌙 切换暗色';
+      }
+      syncLabel();
+      if (btn) {
+        btn.addEventListener('click', function () {
+          var cur = document.documentElement.getAttribute('data-theme') || 'dark';
+          var next = cur === 'dark' ? 'light' : 'dark';
+          document.documentElement.setAttribute('data-theme', next);
+          try { localStorage.setItem('qwen4-sm120-theme', next); } catch (e) {}
+          syncLabel();
+          window.dispatchEvent(new Event('themechange'));
+        });
+      }
+    })();
+  </script>
+</body>
+</html>

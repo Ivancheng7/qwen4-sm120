@@ -1,0 +1,734 @@
+<!DOCTYPE html>
+<html lang="zh-CN" data-theme="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>qwen4-sm120 零黑话交互式 GPU 图解库（全部 26 个离线实验）</title>
+  <script>
+    (function () {
+      try {
+        var t = localStorage.getItem('qwen4-sm120-theme') || 'dark';
+        document.documentElement.setAttribute('data-theme', t);
+      } catch (e) {
+        document.documentElement.setAttribute('data-theme', 'dark');
+      }
+    })();
+  </script>
+  <link rel="stylesheet" href="./shared_theme.css" />
+  <style>
+    .idx-wrap {
+      max-width: 1180px;
+      margin: 0 auto;
+      padding: 22px 18px 56px;
+      display: flex;
+      flex-direction: column;
+      gap: 20px;
+    }
+
+    .idx-hero {
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 16px;
+      padding: 22px 24px;
+      box-shadow: var(--shadow);
+      display: flex;
+      flex-direction: column;
+      gap: 16px;
+    }
+
+    .idx-hero-top {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: flex-start;
+      justify-content: space-between;
+      gap: 14px;
+    }
+
+    .idx-title {
+      font-size: 24px;
+      font-weight: 800;
+      letter-spacing: -0.02em;
+      line-height: 1.25;
+      margin-top: 6px;
+    }
+
+    .idx-sub {
+      font-size: 13px;
+      color: var(--muted-foreground);
+      line-height: 1.65;
+      max-width: 720px;
+      margin-top: 6px;
+    }
+
+    .idx-stats {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 10px;
+    }
+    @media (min-width: 768px) {
+      .idx-stats { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+    }
+
+    .idx-stat {
+      background: var(--content);
+      border: 1px solid var(--card-border);
+      border-radius: 12px;
+      padding: 11px 14px;
+    }
+    .idx-stat-val {
+      font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+      font-size: 18px;
+      font-weight: 800;
+      font-variant-numeric: tabular-nums;
+      line-height: 1.3;
+    }
+    .idx-stat-lbl {
+      font-size: 12px;
+      color: var(--muted-foreground);
+      margin-top: 2px;
+    }
+
+    .idx-toolbar {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      padding-top: 14px;
+      border-top: 1px solid var(--card-border);
+    }
+
+    .idx-search {
+      padding: 7px 12px;
+      border-radius: 9px;
+      border: 1px solid var(--border);
+      background: var(--content);
+      color: var(--foreground);
+      font-size: 13px;
+      width: 280px;
+      max-width: 100%;
+      outline: none;
+    }
+    .idx-search::placeholder { color: var(--placeholder); }
+    .idx-search:focus { border-color: var(--primary); }
+
+    .idx-filter-bar {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 6px;
+    }
+
+    .idx-chip {
+      padding: 6px 11px;
+      border-radius: 999px;
+      border: 1px solid var(--border);
+      background: var(--content);
+      color: var(--muted-foreground);
+      font-size: 12px;
+      font-weight: 600;
+      cursor: pointer;
+      transition: all 140ms ease;
+    }
+    .idx-chip:hover { border-color: var(--primary); color: var(--foreground); }
+    .idx-chip.active {
+      background: var(--primary);
+      border-color: var(--primary);
+      color: var(--primary-foreground);
+    }
+
+    .idx-section {
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+    }
+
+    .idx-sec-head {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: baseline;
+      justify-content: space-between;
+      gap: 8px;
+      padding-bottom: 6px;
+      border-bottom: 1px solid var(--card-border);
+    }
+    .idx-sec-title {
+      font-size: 16px;
+      font-weight: 700;
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+    .idx-sec-desc {
+      font-size: 12px;
+      color: var(--muted-foreground);
+    }
+
+    .idx-grid {
+      display: grid;
+      grid-template-columns: 1fr;
+      gap: 12px;
+    }
+    @media (min-width: 680px) {
+      .idx-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    }
+    @media (min-width: 1040px) {
+      .idx-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+    }
+
+    .idx-card {
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 14px;
+      padding: 15px 16px;
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      gap: 12px;
+      transition: border-color 160ms ease, transform 160ms ease, box-shadow 160ms ease;
+    }
+    .idx-card:hover {
+      border-color: var(--primary);
+      transform: translateY(-2px);
+      box-shadow: var(--shadow);
+    }
+
+    .idx-card-top {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+    }
+
+    .idx-num {
+      font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+      font-size: 12px;
+      font-weight: 800;
+      padding: 2px 8px;
+      border-radius: 7px;
+      background: color-mix(in srgb, var(--primary) 16%, transparent);
+      color: var(--primary);
+      border: 1px solid color-mix(in srgb, var(--primary) 45%, transparent);
+    }
+
+    .idx-tag {
+      font-size: 11px;
+      font-weight: 600;
+      padding: 2px 8px;
+      border-radius: 999px;
+      border: 1px solid var(--card-border);
+      background: var(--content);
+      color: var(--muted-foreground);
+    }
+    .idx-tag-ok  { border-color: color-mix(in srgb, var(--success) 50%, transparent); color: var(--success); background: color-mix(in srgb, var(--success) 12%, transparent); }
+    .idx-tag-war { border-color: color-mix(in srgb, var(--warning) 55%, transparent); color: var(--warning); background: color-mix(in srgb, var(--warning) 13%, transparent); }
+    .idx-tag-err { border-color: color-mix(in srgb, var(--error) 55%, transparent); color: var(--error); background: color-mix(in srgb, var(--error) 13%, transparent); }
+    .idx-tag-pri { border-color: color-mix(in srgb, var(--primary) 55%, transparent); color: var(--primary); background: color-mix(in srgb, var(--primary) 13%, transparent); }
+
+    .idx-card-title {
+      font-size: 15px;
+      font-weight: 700;
+      line-height: 1.4;
+      color: var(--foreground);
+    }
+
+    .idx-card-desc {
+      font-size: 12.5px;
+      color: var(--muted-foreground);
+      line-height: 1.6;
+      margin-top: 5px;
+    }
+
+    .idx-metric {
+      font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+      font-size: 11.5px;
+      padding: 7px 9px;
+      border-radius: 8px;
+      background: var(--content);
+      border: 1px solid var(--card-border);
+      color: var(--foreground);
+      line-height: 1.45;
+    }
+
+    .idx-card-foot {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      padding-top: 8px;
+      border-top: 1px solid var(--card-border);
+    }
+
+    .idx-nodes {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 4px;
+    }
+    .idx-node-pill {
+      font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+      font-size: 11px;
+      padding: 2px 6px;
+      border-radius: 6px;
+      background: var(--content);
+      border: 1px solid var(--border);
+      color: var(--muted-foreground);
+      transition: border-color 140ms ease, color 140ms ease;
+    }
+    .idx-node-pill:hover {
+      border-color: var(--primary);
+      color: var(--primary);
+    }
+
+    .idx-go {
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+      padding: 5px 11px;
+      border-radius: 8px;
+      background: color-mix(in srgb, var(--primary) 16%, var(--secondary));
+      border: 1px solid color-mix(in srgb, var(--primary) 55%, var(--border));
+      color: var(--primary);
+      font-size: 12px;
+      font-weight: 700;
+      white-space: nowrap;
+      transition: all 140ms ease;
+    }
+    .idx-card:hover .idx-go {
+      background: var(--primary);
+      border-color: var(--primary);
+      color: var(--primary-foreground);
+    }
+
+    .idx-empty {
+      text-align: center;
+      padding: 40px 20px;
+      background: var(--card);
+      border: 1px dashed var(--border);
+      border-radius: 14px;
+      color: var(--muted-foreground);
+      font-size: 14px;
+    }
+
+    .idx-footer {
+      text-align: center;
+      font-size: 12px;
+      color: var(--muted-foreground);
+      padding-top: 12px;
+      border-top: 1px solid var(--card-border);
+    }
+  </style>
+</head>
+<body>
+  <div class="idx-wrap">
+    <!-- Hero 门面卡片 -->
+    <header class="idx-hero">
+      <div class="idx-hero-top">
+        <div>
+          <div class="v-nav-group">
+            <span class="v-crumb-badge">RTX 5060 Ti 16 GB · sm_120a</span>
+            <span class="idx-tag idx-tag-ok">100% 离线零 CDN</span>
+            <span class="idx-tag idx-tag-pri">L3 零 cuBLAS 手写内核教学</span>
+          </div>
+          <h1 class="idx-title">📚 qwen4-sm120 交互式 GPU 教学图解总目录</h1>
+          <p class="idx-sub">
+            将本机 RTX 5060 Ti 16 GB 上从零手写 Qwen4-35B-A3B 算子过程中沉淀的 <strong>全部 26 个零黑话互动实验</strong> 完整离线归档——<strong>全部 31 / 31 节点已通过 4 道硬门禁真卡实测全绿 PASS</strong>（零 cuBLAS · 全库 100+ 核 0 B stack / 0 spill · 冷 L2 CUDA Graph 实测）。
+            不依赖任何外网资源，双击本地打开或部署 GitHub Pages 皆可流畅把玩，每张卡片均可一键跳转回 <strong>Obsidian 风格活体知识网</strong>。
+          </p>
+        </div>
+        <div class="v-nav-group">
+          <a class="v-nav-btn v-nav-btn-pri" href="../../LEARNING_GRAPH.html">🕸️ 打开活体知识网 (LEARNING_GRAPH.html)</a>
+          <button id="v-theme-btn" type="button" class="v-nav-btn">☀️ 切换亮色</button>
+        </div>
+      </div>
+
+      <!-- 4 项硬核真卡锚点 -->
+      <div class="idx-stats">
+        <div class="idx-stat">
+          <div class="idx-stat-val text-[var(--primary)]">26 课 · 31/31 PASS</div>
+          <div class="idx-stat-lbl">✅ 全部 31 节点 RTX 5060 Ti 真卡实测全绿 PASS（全离线）</div>
+        </div>
+        <div class="idx-stat">
+          <div class="idx-stat-val text-[var(--success)]">166.6 / 212.9 TF</div>
+          <div class="idx-stat-lbl">2×FP8 反杀 cuBLASLt 162% · NVFP4 212.9 TF · GDN 412 GB/s</div>
+        </div>
+        <div class="idx-stat">
+          <div class="idx-stat-val text-[var(--warning)]">181.4 / 5,332 tok/s</div>
+          <div class="idx-stat-lbl">40L 整机 12.09 GiB VRAM · 真盘 Engram 115.6 tok/s · 2.70 µs 超 QuACK</div>
+        </div>
+        <div class="idx-stat">
+          <div class="idx-stat-val text-[var(--chart-1)]">0 B / 0 Spill</div>
+          <div class="idx-stat-lbl">全库 13 文件 100+ 核全员 ptxas 0 spill · 0 第三方算子库符号</div>
+        </div>
+      </div>
+
+      <!-- 搜索与分组工具栏 -->
+      <div class="idx-toolbar">
+        <div class="idx-filter-bar">
+          <input id="idx-search" class="idx-search" type="text" placeholder="搜实验/概念（如 QuACK、Swizzle、NVFP4、GDN、PDL、MoE）…" />
+          <button data-sec="all" class="idx-chip active" type="button">全部 26 课</button>
+          <button data-sec="s0"  class="idx-chip" type="button">第 0 课 · 基础与裁判 (4)</button>
+          <button data-sec="s1a" class="idx-chip" type="button">第 1 关上 · v1→v3 (8)</button>
+          <button data-sec="s1b" class="idx-chip" type="button">第 1 关下 · v4→v5 (6)</button>
+          <button data-sec="s2"  class="idx-chip" type="button">第 2 关 · 算力墙 GEMM (5)</button>
+          <button data-sec="s35" class="idx-chip" type="button">第 3~5 关 · 序列/融合/整机 (3)</button>
+        </div>
+        <div class="v-nav-group">
+          <button id="sort-group" class="idx-chip active" type="button">📚 按篇章分组</button>
+          <button id="sort-num"   class="idx-chip" type="button">🔢 按 01→26 顺排</button>
+        </div>
+      </div>
+    </header>
+
+    <!-- 动态渲染的实验目录区 -->
+    <main id="idx-container" class="space-y-6"></main>
+
+    <footer class="idx-footer">
+      qwen4-sm120 开源教学档案馆 · 基于 RTX 5060 Ti 16 GB (<code>sm_120a</code>) 真卡冷 L2 / 128 MiB 轮换实测 · 100% 离线自包含
+    </footer>
+  </div>
+
+  <script>
+    const SECTIONS = [
+      {
+        id: 's0',
+        icon: '🏗️',
+        title: '第一篇 · 第 0 课地基：硬件直觉、铁面裁判与第一性原理',
+        desc: '先忘掉黑话，从快递箱、36 车间、随身口袋与 PD 分离账本建立直觉底座'
+      },
+      {
+        id: 's1a',
+        icon: '⚡',
+        title: '第二篇 · 第 1 关前半程：v1 合并访存 → v2 128-bit → v3 Warp Shuffle',
+        desc: '单变量一路从 11% MBU 飙到全线追平反超官方 cuBLASLt，吃透 Qwen4 MoE 与 SM 硬件三连问'
+      },
+      {
+        id: 's1b',
+        icon: '🚀',
+        title: '第三篇 · 第 1 关巅峰收官：v4 真卡三定律 → v5 NVFP4 W4A16 & Weight Repack',
+        desc: '打脸纸上猜想、摸到 99.1% 物理天花板，并靠 Tile-4×256 融合礼盒正面反超 QuACK！'
+      },
+      {
+        id: 's2',
+        icon: '🧠',
+        title: '第四篇 · 第 2 关算力墙 GEMM：Roofline 拐点、Swizzle、Tensor Core 与 2× FP8 / NVFP4',
+        desc: '从 128 FLOP/B 拐点与抽屉柜 Swizzle 预习，到 2.1~2.8 零 cuBLAS Tensor Core 真卡实测全绿（49.97 TF / 166.6 TF / 212.9 TF）'
+      },
+      {
+        id: 's35',
+        icon: '🧩',
+        title: '第五篇 · 第 3~5 关真卡战报实验室：GDN/QSA 序列核、算子融合与 PDL、16 GB 40 层整机收口',
+        desc: '✅ 3.1~5.5 全套零 cuBLAS 内核已全部通过 RTX 5060 Ti 4 道硬门禁实测 PASS（含 PyTorch 4 层 16/16 对齐与真盘 O_DIRECT Engram）'
+      }
+    ];
+
+    const CARDS = [
+      {
+        num: '01', href: './01_lesson1_playground.html', section: 's0', tone: 'pri',
+        tag: '4 合 1 游乐场', nodes: ['0.1', '0.2', '1.1'],
+        title: '第 1 课完整 4 标签游乐场：36 车间快递大工厂',
+        desc: '集齐快递拼车、36 车间摸鱼地图、冷热 L2 小桌面实验室与 GPU 黑话词典的入门总游乐场。',
+        metric: 'v0 11.5% MBU · 冷 L2 341.7 vs 热 L2 760.3 GB/s'
+      },
+      {
+        num: '02', href: './02_coalescing_boxes.html', section: 's0', tone: 'ok',
+        tag: '合并访存', nodes: ['1.1', '1.2'],
+        title: '快递箱拼车：未合并 6.25% vs 合并 100%',
+        desc: '单步动画对比 1 人竖读（每箱浪费 93.75% 空间）与 1 队 32 人横拼 1 行的天壤之别。',
+        metric: '32B 快递箱利用率：6.25% → 100% (16×)'
+      },
+      {
+        num: '03', href: './03_gemv_vs_gemm.html', section: 's0', tone: 'war',
+        tag: '💡 PD 分离', nodes: ['0.2', 'PD', '1.1', '2.1'],
+        title: '吐 1 字 GEMV vs 读 512 字 GEMM 账本 → PD 分离',
+        desc: '算清 Decode 卡带宽、Prefill 卡算力的物理鸿沟，秒懂工业界 PD 分离的第一性原理。',
+        metric: '2048² 账本：搬货 21.9 µs vs 单字算数 0.17 µs (128×)'
+      },
+      {
+        num: '04', href: './04_ptxas_register_spill.html', section: 's0', tone: 'ok',
+        tag: '0 Spill 门禁', nodes: ['0.2', '2.3'],
+        title: '随身口袋与 ptxas -v / 0 Spill 滑块实验',
+        desc: '拖动临时变量滑块亲手触发寄存器塞爆溢出，逐行对照读懂编译器 ptxas -v 体检单。',
+        metric: '门禁铁律：0 B stack / 0 spill (v0 实测 36 regs)'
+      },
+      {
+        num: '05', href: './05_v1_coalesced_bench.html', section: 's1a', tone: 'ok',
+        tag: '1.2 实测战报', nodes: ['1.2'],
+        title: '第 2 课 v1 合并访存战报：单变量暴涨 5×~15.5×',
+        desc: '仅改 Warp-per-Row 一个变量，三大 Qwen4 基准形状瞬间直追官方 cuBLASLt 92%~99.8%！',
+        metric: '2048² 315.4 GB/s (7.17×) · 512×2048 15.50×'
+      },
+      {
+        num: '06', href: './06_qwen4_layer_shapes.html', section: 's1a', tone: 'war',
+        tag: '💡 35B-A3B MoE', nodes: ['MOE_INSIGHT', '1.2'],
+        title: '1 层 Qwen4 主投影 / MoE Gate&Up / Down 流水线',
+        desc: '看懂 256×512 专家架构为何能用 3B 搬运量跑出 35B 脑容量，以及三个核心形状来源。',
+        metric: '总脑容 256×512=131K · 单字活跃仅 8+1 专家'
+      },
+      {
+        num: '07', href: './07_warp_shuffle_vs_smem.html', section: 's1a', tone: 'pri',
+        tag: '1.4 预习', nodes: ['1.4', 'XBAR'],
+        title: '抄黑板全班刹车 vs Warp Shuffle 口袋直连',
+        desc: '直觉对比写共享内存+全班栅栏刹车与 __shfl_xor_sync 5 轮蝴蝶寄存器直连求和。',
+        metric: 'BAR.SYNC 6→0 · STS+LDS 17→0 · 0 B SMEM'
+      },
+      {
+        num: '08', href: './08_v2_vec128_bench.html', section: 's1a', tone: 'ok',
+        tag: '1.3 首次反超', nodes: ['1.3'],
+        title: '第 3 课 v2 128-bit 向量化战报：107.7% 反超 cuBLASLt',
+        desc: '单变量升级 uint4 满口径加载（LDG.E.128 一把 8 颗 BF16），指令砍 8× 且寄存器 0 增长！',
+        metric: '🏆 512×2048 206.6 GB/s (107.7% cuBLASLt!)'
+      },
+      {
+        num: '09', href: './09_three_hw_mysteries.html', section: 's1a', tone: 'war',
+        tag: '💡 硬件三连问', nodes: ['LDG128', 'XBAR', '1.3', '1.4'],
+        title: '硬件三连问：128-bit 口径 / SM 交叉开关 / 栅栏等最慢',
+        desc: '三标签深度互动：点选铲子位宽看为何封顶 128-bit、SVG 透视交叉开关、动画模拟 7 等 1 罚站。',
+        metric: 'LDG.E.128 封顶 · 32×32 Shuffle 总机 · 栅栏尾拖'
+      },
+      {
+        num: '10', href: './10_splitk_and_multirow_concept.html', section: 's1a', tone: 'pri',
+        tag: '1.5 概念预习', nodes: ['1.5'],
+        title: '1.5 预习：Split-K 切段唤醒 SM & 多行复用',
+        desc: '看懂如何把长 K 切段填满 36 个车间，以及用多行寄存器复用省掉 75% 输入向量 x 搬运。',
+        metric: 'Split-K 解决 SM 闲置 · MultiRow 复用向量 x'
+      },
+      {
+        num: '11', href: './11_splitk_curve_and_4pots.html', section: 's1a', tone: 'pri',
+        tag: '1.5 直觉模型', nodes: ['1.5'],
+        title: 'Split-K 甜点曲线 & 左手攥 1 次 x 连炒 4 口锅',
+        desc: 'SVG 曲线直观呈现切段收益与合账门票的甜点平衡，配合“1 次抓料连炒 4 锅”动效。',
+        metric: '切段甜点权衡 · R=4 省 75% x 搬运'
+      },
+      {
+        num: '12', href: './12_v3_shuffle_bench.html', section: 's1a', tone: 'ok',
+        tag: '1.4 全线反超', nodes: ['1.4'],
+        title: '第 4 课 v3 Warp Shuffle 战报：SMEM 归零 + 冷热排除法',
+        desc: '三形状全线追平/反超 cuBLASLt；巧用 Warm L2 (+13.4%) 与 Cold L2 对比锁定剩余 4.4 µs。',
+        metric: '512×2048 121.4% · Warm 2048×512 1022 GB/s'
+      },
+      {
+        num: '13', href: './13_naive_gemm_roofline.html', section: 's2', tone: 'war',
+        tag: '💡 Roofline', nodes: ['ROOFLINE', '2.1', '0.1'],
+        title: '2.1 孤狼 GEMM 为何卡搬运墙 & 5060 Ti 128 FLOP/B 拐点',
+        desc: '48.97 TF ÷ 382.94 GB/s ≈ 128 FLOP/B：看清无复用 GEMM 为何算力塌成 0.19~1 TF。',
+        metric: '5060 Ti 拐点 128 FLOP/B · Naive 仅 0.5 FLOP/B'
+      },
+      {
+        num: '14', href: './14_lowbit_bf16_fp8_nvfp4.html', section: 's1b', tone: 'pri',
+        tag: '1.6 压缩原理', nodes: ['1.6', 'LDG128', 'QUANT'],
+        title: '1.6 低比特压缩：1 铲子 8→16→32 颗 & 免费白嫖解压',
+        desc: '同一把 128-bit 硬件铲子装 BF16/FP8/NVFP4，搬运量暴降 3.56× 且片上反量化几乎零耗时！',
+        metric: '128-bit 一铲：BF16 8 → FP8 16 → NVFP4 32 颗'
+      },
+      {
+        num: '15', href: './15_nvfp4_bit_decoder.html', section: 's1b', tone: 'war',
+        tag: '💡 动手拨位', nodes: ['QUANT', '1.6', '2.8'],
+        title: '动手拨 4 个二进制开关拼 NVFP4 E2M1 + W4A16 vs W4A4',
+        desc: '亲手点按 S/E/E/M 四个比特开关拼出 E2M1 浮点码表与 FP8 局部放大镜，秒分 W4A16/W4A4。',
+        metric: 'E2M1 (4b) + FP8/16 = 4.5 bit · W4A16 vs W4A4'
+      },
+      {
+        num: '16', href: './16_v4_real_5060ti_curves.html', section: 's1b', tone: 'ok',
+        tag: '1.5 99.1% 极限', nodes: ['1.5', 'SBLK'],
+        title: '第 5 课 v4 真卡实测曲线：打脸猜想 + 99.1% 物理天花板',
+        desc: '全 8 核 0 spill 真卡实测确立选型三定律，8192×2048 R=4 飙至 379.5 GB/s 摸到物理极限！',
+        metric: '128×8192 +45% · 8192×2048 379.5 GB/s (99.1%!)'
+      },
+      {
+        num: '17', href: './17_smallblk_zero_ticket.html', section: 's1b', tone: 'war',
+        tag: '💡 零门票神技', nodes: ['SBLK', '1.5'],
+        title: '零门票小工队 SmallBlk(W=2)：36 车间负载柱状图',
+        desc: '不切 K 零合账门票，把工队从 W=8 拆瘦成 W=2，36 车间负载直接从 2:1 抹平到 8:7！',
+        metric: '36 SM 负载 2:1 → 8:7 · 9.79 µs (121.6% cuBLAS)'
+      },
+      {
+        num: '18', href: './18_swizzle_8x8_matrix.html', section: 's2', tone: 'pri',
+        tag: '2.4 数独视图', nodes: ['2.4', 'Q_BANK'],
+        title: '2.4 8×8 Swizzle 拉丁方阵数独视图（XOR 零冲突）',
+        desc: '直观对比老实按列排布（8 路大堵车）与 XOR 拉丁方阵排布（横读竖读皆 0 冲突）。',
+        metric: 'XOR 错位：每一行与每一列均无重复 Bank'
+      },
+      {
+        num: '19', href: './19_bank_4_drawers.html', section: 's2', tone: 'err',
+        tag: '? 抽屉柜直觉', nodes: ['Q_BANK', '2.4'],
+        title: '2.4 4 个物理深抽屉柜直觉视图（打破 2D 网格误解）',
+        desc: '看透共享内存不是二维表格，而是 1 排深抽屉柜！错位装抽屉让 4 只手同拍零排队。',
+        metric: '4 手抢 1 柜 (慢 4×/32×) → 各拉 1 柜 (1 拍完)'
+      },
+      {
+        num: '20', href: './20_matmul_spacetime_flip.html', section: 's2', tone: 'war',
+        tag: '💡 时空翻转', nodes: ['SPACETIME', '2.1', '2.3', '2.4'],
+        title: '矩阵乘法时空翻转：学校单人全程 vs GPU 并行第 k 拍',
+        desc: '切换单人全程视角与 GPU 第 k 拍定格视角：总算力 2N³ 不变、省搬运，并揭示为何读 A 撞柜。',
+        metric: '总乘加严格 2N³ 不变 · 搬运次数骤降 B 倍'
+      },
+      {
+        num: '21', href: './21_v5_lowbit_finale_bench.html', section: 's1b', tone: 'ok',
+        tag: '1.6 反超 QuACK', nodes: ['1.6', 'L2PROTO'],
+        title: '第 1 关压轴 v5 战报：2.70 µs 反超 QuACK / 399.4 GB/s',
+        desc: '原生 F2FP.F16.E2M1 + Tile-4×256 融合重排 + 128 MiB 轮换裁判，正面击败 QuACK！',
+        metric: '🏆 2048×512 2.70 µs (超 QuACK) · 399.4 GB/s (3.66×)'
+      },
+      {
+        num: '22', href: './22_weight_repack_6to3.html', section: 's1b', tone: 'err',
+        tag: '? 6 趟→3 趟', nodes: ['Q_REPACK', '1.6'],
+        title: '1.6 Weight Repack：散装 6 趟 vs 融合礼盒 3 趟',
+        desc: '手把手拆解 v5b 散装为何白跑 4 趟拿 x + 1 趟捡碎放大镜，v5c 礼盒如何一把砍半且 0 误差！',
+        metric: 'LDG 6→3 条 (↓50%) · 3.44→2.70 µs (+27.6%)'
+      },
+      {
+        num: '23', href: './23_stage2_gemm_pipeline.html', section: 's2', tone: 'ok',
+        tag: '✅ 第 2 关实测 PASS', nodes: ['2.1', '2.2', '2.3', '2.4', '2.5', '2.6', '2.7', '2.8'],
+        title: '第 2 关：算力墙 Tensor Core GEMM 演进图解（2.1~2.8）',
+        desc: '4 大交互实验室拆透黑板分块 → 8×8 外积 → XOR 错位 → cp.async → BF16 / 2×FP8 / NVFP4 真卡全绿实测战报！',
+        metric: '🏆 2.6 49.97 TF (2048³超cuB) · 2.7 166.6 TF (162% cuB!) · 2.8 212.9 TF · 全 0 spill'
+      },
+      {
+        num: '24', href: './24_stage3_gdn_qsa_visual.html', section: 's35', tone: 'ok',
+        tag: '✅ 第 3 关实测 PASS', nodes: ['3.1', '3.2', '3.3', '3.4', '3.5'],
+        title: '第 3 关：GDN 线性速记本（30 层）& QSA 稀疏翻书术（10 层）',
+        desc: '动手喂词看 2 MiB 恒定记忆本 Delta Rule、W=4 环形短卷积、Chunkwise WY、4-token 目录压缩与 FlashAttention 真卡战报！',
+        metric: '🏆 3.1 10.24 µs (412 GB/s 超 Infernix) · 3.3 3.55 ms · 3.5 40.15 TF 超 FlashInfer!'
+      },
+      {
+        num: '25', href: './25_stage4_fusion_pdl_visual.html', section: 's35', tone: 'ok',
+        tag: '✅ 第 4 关实测 PASS', nodes: ['4.1', '4.2', '4.3', '4.4', '4.5'],
+        title: '第 4 关：算子融合、StaticArena、CUDA Graph 与 Blackwell PDL',
+        desc: '3 大交互实验室拆透 4-stream HC 零落盘、SwiGLU Epilogue、256 选 8 单核路由、40 层零分配图执行与 Blackwell PDL 真卡实证！',
+        metric: '🏆 4.1 1.94× (501 GB/s) · 4.2 93.7% MBU · 4.4 12.44× (218 µs) · 4.5 96.7% MBU'
+      },
+      {
+        num: '26', href: './26_stage5_qwen4_40l_system.html', section: 's35', tone: 'ok',
+        tag: '✅ 第 5 关实测 PASS', nodes: ['5.1', '5.2', '5.3', '5.4', '5.5'],
+        title: '第 5 关：8 专家 Grouped MoE、16 GB 装 35B 账本、DirectIO 与 MTP 回滚',
+        desc: '拆解 144 CTA 9 路融合 MoE、4 层 PyTorch 16/16 对齐、真盘 9.835 GiB O_DIRECT Engram、30 层 0-bit-diff 回滚与 40 层整机战报！',
+        metric: '🏆 5.1 313.8 GB/s / 149.7 TF · 5.2 PyTorch 16/16 · 5.5 181.4 tok/s (12.09 GiB VRAM)'
+      }
+    ];
+
+    let activeSec = 'all';
+    let sortMode = 'group'; // 'group' | 'num'
+    let query = '';
+
+    function cardHTML(c) {
+      const nodeLinks = c.nodes.map(nid =>
+        `<a class="idx-node-pill" href="../../LEARNING_GRAPH.html#${nid}" title="在知识网聚焦节点 ${nid}">${nid}</a>`
+      ).join('');
+      return `
+        <article class="idx-card">
+          <div class="space-y-2.5">
+            <div class="idx-card-top">
+              <span class="idx-num">#${c.num}</span>
+              <span class="idx-tag idx-tag-${c.tone}">${c.tag}</span>
+            </div>
+            <div>
+              <h3 class="idx-card-title"><a href="${c.href}">${c.title}</a></h3>
+              <p class="idx-card-desc">${c.desc}</p>
+            </div>
+            <div class="idx-metric">${c.metric}</div>
+          </div>
+          <div class="idx-card-foot">
+            <div class="idx-nodes">${nodeLinks}</div>
+            <a class="idx-go" href="${c.href}">打开实验 →</a>
+          </div>
+        </article>
+      `;
+    }
+
+    function render() {
+      const q = query.trim().toLowerCase();
+      const filtered = CARDS.filter(c => {
+        if (activeSec !== 'all' && c.section !== activeSec) return false;
+        if (q) {
+          const hay = `${c.num} ${c.tag} ${c.title} ${c.desc} ${c.metric} ${c.nodes.join(' ')}`.toLowerCase();
+          if (!hay.includes(q)) return false;
+        }
+        return true;
+      });
+
+      const container = document.getElementById('idx-container');
+      if (filtered.length === 0) {
+        container.innerHTML = `<div class="idx-empty">没有找到匹配「<strong>${query}</strong>」的互动实验，换个关键词试试（例如 <code>NVFP4</code>、<code>Swizzle</code>、<code>QuACK</code>、<code>Split-K</code>）。</div>`;
+        return;
+      }
+
+      if (sortMode === 'num') {
+        container.innerHTML = `
+          <section class="idx-section">
+            <div class="idx-sec-head">
+              <h2 class="idx-sec-title">🔢 全部互动实验 · 按学习时间顺排 (${filtered.length} / 26)</h2>
+              <span class="idx-sec-desc">按课程演进的 01 → 26 顺序平铺浏览</span>
+            </div>
+            <div class="idx-grid">${filtered.map(cardHTML).join('')}</div>
+          </section>
+        `;
+        return;
+      }
+
+      const htmlParts = [];
+      SECTIONS.forEach(sec => {
+        const items = filtered.filter(c => c.section === sec.id);
+        if (!items.length) return;
+        htmlParts.push(`
+          <section class="idx-section">
+            <div class="idx-sec-head">
+              <h2 class="idx-sec-title"><span>${sec.icon}</span><span>${sec.title}</span><span class="idx-tag">${items.length} 个实验</span></h2>
+              <span class="idx-sec-desc">${sec.desc}</span>
+            </div>
+            <div class="idx-grid">${items.map(cardHTML).join('')}</div>
+          </section>
+        `);
+      });
+      container.innerHTML = htmlParts.join('');
+    }
+
+    document.querySelectorAll('[data-sec]').forEach(btn => {
+      btn.addEventListener('click', () => {
+        activeSec = btn.dataset.sec;
+        document.querySelectorAll('[data-sec]').forEach(b => b.classList.toggle('active', b === btn));
+        render();
+      });
+    });
+
+    document.getElementById('sort-group').addEventListener('click', () => {
+      sortMode = 'group';
+      document.getElementById('sort-group').classList.add('active');
+      document.getElementById('sort-num').classList.remove('active');
+      render();
+    });
+    document.getElementById('sort-num').addEventListener('click', () => {
+      sortMode = 'num';
+      document.getElementById('sort-num').classList.add('active');
+      document.getElementById('sort-group').classList.remove('active');
+      render();
+    });
+
+    document.getElementById('idx-search').addEventListener('input', e => {
+      query = e.target.value;
+      render();
+    });
+
+    // 主题切换（与全部 26 个子页 & LEARNING_GRAPH.html 共用 localStorage）
+    (function () {
+      var btn = document.getElementById('v-theme-btn');
+      function syncLabel() {
+        var cur = document.documentElement.getAttribute('data-theme') || 'dark';
+        if (btn) btn.textContent = cur === 'dark' ? '☀️ 切换亮色' : '🌙 切换暗色';
+      }
+      syncLabel();
+      if (btn) {
+        btn.addEventListener('click', function () {
+          var cur = document.documentElement.getAttribute('data-theme') || 'dark';
+          var next = cur === 'dark' ? 'light' : 'dark';
+          document.documentElement.setAttribute('data-theme', next);
+          try { localStorage.setItem('qwen4-sm120-theme', next); } catch (e) {}
+          syncLabel();
+          window.dispatchEvent(new Event('themechange'));
+        });
+      }
+    })();
+
+    render();
+  </script>
+</body>
+</html>

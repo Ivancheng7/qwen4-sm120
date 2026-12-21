@@ -1,0 +1,291 @@
+<!DOCTYPE html>
+<html lang="zh-CN" data-theme="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>03 · 吐 1 字 GEMV vs 读 512 字 GEMM 耗时账本 → PD 分离 | qwen4-sm120 离线互动图解</title>
+  <script>
+    (function () {
+      try {
+        var t = localStorage.getItem('qwen4-sm120-theme') || 'dark';
+        document.documentElement.setAttribute('data-theme', t);
+      } catch (e) {
+        document.documentElement.setAttribute('data-theme', 'dark');
+      }
+    })();
+  </script>
+  <link rel="stylesheet" href="./shared_theme.css" />
+<style>
+    .tint-err { background: color-mix(in srgb, var(--error) 14%, transparent); border-color: var(--error); }
+    .tint-ok  { background: color-mix(in srgb, var(--success) 14%, transparent); border-color: var(--success); }
+    .tint-pri { background: color-mix(in srgb, var(--primary) 15%, transparent); border-color: var(--primary); }
+    .tint-war { background: color-mix(in srgb, var(--warning) 16%, transparent); border-color: var(--warning); }
+    .tint-mut { background: color-mix(in srgb, var(--muted-foreground) 8%, transparent); border-color: var(--card-border); }
+    .pill-war { background: color-mix(in srgb, var(--warning) 18%, transparent); color: var(--warning); }
+    .pill-pri { background: color-mix(in srgb, var(--primary) 18%, transparent); color: var(--primary); }
+    .smooth { transition: all 220ms ease; }
+  </style>
+</head>
+<body class="bg-[var(--background)] text-[var(--foreground)] antialiased m-0 p-0">
+  <nav class="v-topbar" aria-label="课程导航">
+    <div class="v-topbar-inner">
+      <div class="v-nav-group">
+        <a class="v-nav-btn" href="./index.html">← 返回课程总目录</a>
+        <a class="v-nav-btn v-nav-btn-pri" href="../../LEARNING_GRAPH.html#0.2">🕸️ 打开知识网</a>
+      </div>
+      <div class="v-crumb">
+        <span class="v-crumb-badge">03 / 22</span>
+        <span>💡 自主顿悟 · PD 分离</span>
+      </div>
+      <div class="v-nav-group">
+        <a class="v-nav-btn" href="./02_coalescing_boxes.html" title="上一节：快递箱拼车模拟器：未合并 6.25% vs 合并 100%">‹ 02</a>
+        <a class="v-nav-btn" href="./04_ptxas_register_spill.html" title="下一节：随身口袋与 ptxas -v / 0 Spill 滑块实验">04 ›</a>
+        <button id="v-theme-btn" type="button" class="v-nav-btn">☀️ 切换亮色</button>
+      </div>
+    </div>
+  </nav>
+  <main class="v-shell">
+    <header class="v-page-head">
+      <div class="v-page-meta">
+        <span>💡 自主顿悟 · PD 分离</span>
+        <a class="v-crumb-badge" href="../../LEARNING_GRAPH.html#0.2" title="在知识网中定位此节点">节点 0.2</a><a class="v-crumb-badge" href="../../LEARNING_GRAPH.html#PD" title="在知识网中定位此节点">节点 PD</a><a class="v-crumb-badge" href="../../LEARNING_GRAPH.html#1.1" title="在知识网中定位此节点">节点 1.1</a><a class="v-crumb-badge" href="../../LEARNING_GRAPH.html#2.1" title="在知识网中定位此节点">节点 2.1</a>
+        <span class="font-mono">GEMV 搬货 21.9 µs vs 算数 0.17 µs (128×)</span>
+      </div>
+      <h1 class="v-page-title">03 · 吐 1 字 GEMV vs 读 512 字 GEMM 耗时账本 → PD 分离</h1>
+      <p class="v-page-sub">用 2048×2048 真卡账本算清 Decode 为什么卡搬运墙（慢 128×）、Prefill 为什么卡算力墙，以及工业界 PD 分离的第一性原理。</p>
+    </header>
+
+    <section class="v-stage-card">
+<div class="py-1.5 space-y-2.5 min-w-0">
+    <!-- 唯一控制栏 -->
+    <div class="flex flex-wrap items-center justify-between gap-2 pb-2 border-b border-[var(--card-border)] text-xs">
+      <div class="flex flex-wrap items-center gap-1.5">
+        <button id="m-gemv" type="button" class="px-2.5 py-1 rounded-md font-semibold border cursor-pointer">
+          吐 1 个字 = GEMV（向量）
+        </button>
+        <button id="m-gemm" type="button" class="px-2.5 py-1 rounded-md font-medium border cursor-pointer">
+          读 512 个字 = GEMM（对照）
+        </button>
+        <button id="m-next" type="button" class="px-2 py-1 rounded-md border border-[var(--border)] bg-[var(--secondary)] text-[var(--secondary-foreground)] cursor-pointer">
+          算下一行
+        </button>
+      </div>
+      <span id="m-badge" class="px-2 py-0.5 rounded-full font-semibold"></span>
+    </div>
+
+    <!-- 主体：左动画运算 + 右 5060 Ti 耗时账本 -->
+    <div class="grid grid-cols-1 sm:grid-cols-2 gap-3 min-w-0 items-start">
+      <!-- 左：大白话乘法演示 -->
+      <div class="space-y-1.5 min-w-0">
+        <div class="text-xs font-semibold">① GEMV 到底在算啥？（一行权重 × 一条输入 = 1 个结果）</div>
+        <div class="flex items-center gap-2 overflow-x-auto py-1">
+          <!-- W 矩阵 4x4 -->
+          <div class="space-y-1 shrink-0">
+            <div class="text-xs text-[var(--muted-foreground)] text-center font-mono">权重表 W</div>
+            <div id="w-mat" class="grid grid-cols-4 gap-1"></div>
+          </div>
+          <span class="text-sm font-bold text-[var(--muted-foreground)]">×</span>
+          <!-- x 向量 / 矩阵 -->
+          <div class="space-y-1 shrink-0">
+            <div id="x-title" class="text-xs text-[var(--muted-foreground)] text-center font-mono"></div>
+            <div id="x-vec" class="grid gap-1"></div>
+          </div>
+          <span class="text-sm font-bold text-[var(--muted-foreground)]">=</span>
+          <!-- y 输出 -->
+          <div class="space-y-1 shrink-0">
+            <div class="text-xs text-[var(--muted-foreground)] text-center font-mono">输出 y</div>
+            <div id="y-vec" class="grid gap-1"></div>
+          </div>
+        </div>
+        <div id="formula-line" class="text-xs font-mono p-1.5 rounded border border-[var(--card-border)] bg-[var(--content)] truncate"></div>
+      </div>
+
+      <!-- 右：5060 Ti 真账本（搬货 vs 算数） -->
+      <div class="space-y-2 min-w-0">
+        <div class="text-xs font-semibold">② 你的 5060 Ti 算一笔账（2048×2048 权重 = 8.4 MB）</div>
+        <div class="space-y-2 p-2.5 rounded-lg border border-[var(--card-border)] bg-[var(--content)] text-xs">
+          <div class="space-y-1">
+            <div class="flex justify-between">
+              <span>🚚 去仓库搬 8.4 MB 权重（最快）</span>
+              <span class="font-mono font-bold tabular-nums text-[var(--error)]">21.9 µs</span>
+            </div>
+            <div class="h-3 rounded-full bg-[var(--card)] overflow-hidden">
+              <div id="bar-mem" class="smooth h-full rounded-full bg-[var(--error)]"></div>
+            </div>
+          </div>
+
+          <div class="space-y-1">
+            <div class="flex justify-between">
+              <span id="compute-lbl">🧮 车间做乘加计算</span>
+              <span id="compute-val" class="font-mono font-bold tabular-nums"></span>
+            </div>
+            <div class="h-3 rounded-full bg-[var(--card)] overflow-hidden">
+              <div id="bar-cmp" class="smooth h-full rounded-full bg-[var(--primary)]"></div>
+            </div>
+          </div>
+
+          <div id="ratio-note" class="pt-1 border-t border-[var(--card-border)] leading-relaxed"></div>
+        </div>
+      </div>
+    </div>
+
+    <!-- 一句话总结 -->
+    <div id="gemv-summary" class="pt-2 border-t border-[var(--card-border)] text-xs leading-relaxed"></div>
+  </div>
+    </section>
+
+    <footer class="v-pager">
+      <a class="v-pager-link" href="./02_coalescing_boxes.html">← 上一节：02 · 快递箱拼车模拟器：未合并 6.25% vs 合并…</a>
+      <a class="v-pager-link" href="./index.html">📚 全部 22 个互动图解</a>
+      <a class="v-pager-link" href="./04_ptxas_register_spill.html">下一节：04 · 随身口袋与 ptxas -v / 0 Spill… →</a>
+    </footer>
+  </main>
+<script>
+    const W = [
+      [2, 1, 0, 3],
+      [1, 4, 2, 1],
+      [3, 0, 2, 2],
+      [1, 2, 3, 1]
+    ];
+    const X = [2, 1, 3, 1];
+    let mode = 'gemv'; // 'gemv' | 'gemm'
+    let activeRow = 0;
+
+    function dot(row) {
+      return row.reduce((acc, v, i) => acc + v * X[i], 0);
+    }
+
+    function render() {
+      const bV = document.getElementById('m-gemv');
+      const bM = document.getElementById('m-gemm');
+      const badge = document.getElementById('m-badge');
+      bV.className = 'px-2.5 py-1 rounded-md font-semibold border cursor-pointer ' + (mode === 'gemv' ? 'bg-[var(--primary)] text-[var(--primary-foreground)] border-[var(--primary)]' : 'border-[var(--border)] text-[var(--muted-foreground)]');
+      bM.className = 'px-2.5 py-1 rounded-md font-semibold border cursor-pointer ' + (mode === 'gemm' ? 'bg-[var(--primary)] text-[var(--primary-foreground)] border-[var(--primary)]' : 'border-[var(--border)] text-[var(--muted-foreground)]');
+
+      // W matrix
+      const wEl = document.getElementById('w-mat');
+      wEl.innerHTML = '';
+      for (let r = 0; r < 4; r++) {
+        for (let c = 0; c < 4; c++) {
+          const d = document.createElement('div');
+          const hi = r === activeRow;
+          d.className = 'smooth w-7 h-7 rounded border flex items-center justify-center text-xs font-mono ' + (hi ? 'tint-pri font-bold text-[var(--primary)]' : 'tint-mut text-[var(--muted-foreground)]');
+          d.textContent = W[r][c];
+          wEl.appendChild(d);
+        }
+      }
+
+      // X vector / multi-word matrix
+      const xTitle = document.getElementById('x-title');
+      const xEl = document.getElementById('x-vec');
+      xEl.innerHTML = '';
+      if (mode === 'gemv') {
+        xTitle.textContent = '1个字 x';
+        xEl.className = 'grid grid-cols-1 gap-1';
+        X.forEach(v => {
+          const d = document.createElement('div');
+          d.className = 'w-7 h-7 rounded border tint-ok font-bold text-[var(--success)] flex items-center justify-center text-xs font-mono';
+          d.textContent = v;
+          xEl.appendChild(d);
+        });
+      } else {
+        xTitle.textContent = '512字 X';
+        xEl.className = 'grid grid-cols-3 gap-0.5';
+        for (let r = 0; r < 4; r++) {
+          for (let k = 0; k < 3; k++) {
+            const d = document.createElement('div');
+            d.className = 'w-4 h-7 rounded border tint-ok font-bold text-[var(--success)] flex items-center justify-center text-xs font-mono';
+            d.textContent = k === 1 ? '·' : X[r];
+            xEl.appendChild(d);
+          }
+        }
+      }
+
+      // Y output
+      const yEl = document.getElementById('y-vec');
+      yEl.innerHTML = '';
+      yEl.className = mode === 'gemv' ? 'grid grid-cols-1 gap-1' : 'grid grid-cols-3 gap-0.5';
+      for (let r = 0; r < 4; r++) {
+        const hi = r === activeRow;
+        const val = dot(W[r]);
+        if (mode === 'gemv') {
+          const d = document.createElement('div');
+          d.className = 'smooth w-8 h-7 rounded border flex items-center justify-center text-xs font-mono ' + (hi ? 'tint-war font-bold text-[var(--warning)] scale-105' : 'tint-mut text-[var(--muted-foreground)]');
+          d.textContent = val;
+          yEl.appendChild(d);
+        } else {
+          for (let k = 0; k < 3; k++) {
+            const d = document.createElement('div');
+            d.className = 'smooth w-4 h-7 rounded border flex items-center justify-center text-xs font-mono ' + (hi ? 'tint-war font-bold text-[var(--warning)]' : 'tint-mut text-[var(--muted-foreground)]');
+            d.textContent = k === 1 ? '·' : val;
+            yEl.appendChild(d);
+          }
+        }
+      }
+
+      const row = W[activeRow];
+      const expr = row.map((v, i) => `${v}×${X[i]}`).join('+');
+      document.getElementById('formula-line').textContent =
+        mode === 'gemv'
+          ? `y[${activeRow}] = ${expr} = ${dot(row)}`
+          : `同1行权重 W[${activeRow}] 被 512 个字反复复用 512 遍！`;
+
+      const barMem = document.getElementById('bar-mem');
+      const barCmp = document.getElementById('bar-cmp');
+      const cmpLbl = document.getElementById('compute-lbl');
+      const cmpVal = document.getElementById('compute-val');
+      const ratioNote = document.getElementById('ratio-note');
+      const summary = document.getElementById('gemv-summary');
+
+      if (mode === 'gemv') {
+        badge.className = 'px-2 py-0.5 rounded-full font-semibold pill-war';
+        badge.textContent = '搬货慢 128 倍（瓶颈在搬运）';
+        barMem.style.width = '100%';
+        barCmp.style.width = '2%';
+        cmpLbl.textContent = '🧮 算 1 个字的乘加（840 万次）';
+        cmpVal.className = 'font-mono font-bold tabular-nums text-[var(--primary)]';
+        cmpVal.textContent = '0.17 µs（一眨眼）';
+        ratioNote.innerHTML = '大厨（5060 Ti 算力）<strong>0.17 µs</strong> 就炒完菜了，结果干等快递小哥搬菜等了 <strong>21.9 µs</strong>！99% 时间都在等搬权重！';
+        summary.innerHTML = '<span class="font-semibold text-[var(--warning)]">看懂 GEMV：</span>聊天时大模型是一个字一个字往外蹦的（每次只有 1 条向量 <code>x</code>），但整张巨大的权重表 <code>W</code> 必须从显存完整搬一遍、<strong>只用 1 次就扔</strong>！所以 GEMV 拼的根本不是谁算得快，而是<strong>谁搬得快（带宽）</strong>！';
+      } else {
+        badge.className = 'px-2 py-0.5 rounded-full font-semibold pill-pri';
+        badge.textContent = '算力反超 4 倍（瓶颈在算数）';
+        barMem.style.width = '25%';
+        barCmp.style.width = '100%';
+        cmpLbl.textContent = '🧮 算 512 个字的乘加（43 亿次）';
+        cmpVal.className = 'font-mono font-bold tabular-nums text-[var(--primary)]';
+        cmpVal.textContent = '88.0 µs';
+        ratioNote.innerHTML = '权重同样只搬 <strong>1 遍（21.9 µs）</strong>，但拿来给 512 个字反复算，算数时间飙到 <strong>88 µs</strong>，这时才轮到拼算力（第 2 关 Tensor Core）！';
+        summary.innerHTML = '<span class="font-semibold text-[var(--primary)]">对比秒懂：</span>GEMV（1 个字，V = Vector 向量）卡在<strong>搬货速度</strong>；GEMM（一堆字，M = Matrix 矩阵）才卡在<strong>计算速度</strong>。这就是为什么我们第 1 关先练搬货（GEMV），第 2 关再练算力（GEMM）！';
+      }
+    }
+
+    document.getElementById('m-gemv').onclick = () => { mode = 'gemv'; render(); };
+    document.getElementById('m-gemm').onclick = () => { mode = 'gemm'; render(); };
+    document.getElementById('m-next').onclick = () => { activeRow = (activeRow + 1) % 4; render(); };
+
+    setInterval(() => { activeRow = (activeRow + 1) % 4; render(); }, 1400);
+    render();
+  </script>
+  <script>
+    (function () {
+      var btn = document.getElementById('v-theme-btn');
+      function syncLabel() {
+        var cur = document.documentElement.getAttribute('data-theme') || 'dark';
+        if (btn) btn.textContent = cur === 'dark' ? '☀️ 切换亮色' : '🌙 切换暗色';
+      }
+      syncLabel();
+      if (btn) {
+        btn.addEventListener('click', function () {
+          var cur = document.documentElement.getAttribute('data-theme') || 'dark';
+          var next = cur === 'dark' ? 'light' : 'dark';
+          document.documentElement.setAttribute('data-theme', next);
+          try { localStorage.setItem('qwen4-sm120-theme', next); } catch (e) {}
+          syncLabel();
+          window.dispatchEvent(new Event('themechange'));
+        });
+      }
+    })();
+  </script>
+</body>
+</html>

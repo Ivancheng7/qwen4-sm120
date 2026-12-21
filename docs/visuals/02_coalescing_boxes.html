@@ -1,0 +1,303 @@
+<!DOCTYPE html>
+<html lang="zh-CN" data-theme="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>02 · 快递箱拼车模拟器：未合并 6.25% vs 合并 100% | qwen4-sm120 离线互动图解</title>
+  <script>
+    (function () {
+      try {
+        var t = localStorage.getItem('qwen4-sm120-theme') || 'dark';
+        document.documentElement.setAttribute('data-theme', t);
+      } catch (e) {
+        document.documentElement.setAttribute('data-theme', 'dark');
+      }
+    })();
+  </script>
+  <link rel="stylesheet" href="./shared_theme.css" />
+<style>
+    .tint-err { background: color-mix(in srgb, var(--error) 15%, transparent); border-color: var(--error); }
+    .tint-ok  { background: color-mix(in srgb, var(--success) 15%, transparent); border-color: var(--success); }
+    .tint-pri { background: color-mix(in srgb, var(--primary) 16%, transparent); border-color: var(--primary); }
+    .tint-mut { background: color-mix(in srgb, var(--muted-foreground) 8%, transparent); border-color: var(--card-border); }
+    .pill-err { background: color-mix(in srgb, var(--error) 18%, transparent); color: var(--error); }
+    .pill-ok  { background: color-mix(in srgb, var(--success) 18%, transparent); color: var(--success); }
+    .cell-pop { transition: transform 180ms ease, background-color 180ms ease, border-color 180ms ease; }
+  </style>
+</head>
+<body class="bg-[var(--background)] text-[var(--foreground)] antialiased m-0 p-0">
+  <nav class="v-topbar" aria-label="课程导航">
+    <div class="v-topbar-inner">
+      <div class="v-nav-group">
+        <a class="v-nav-btn" href="./index.html">← 返回课程总目录</a>
+        <a class="v-nav-btn v-nav-btn-pri" href="../../LEARNING_GRAPH.html#1.1">🕸️ 打开知识网</a>
+      </div>
+      <div class="v-crumb">
+        <span class="v-crumb-badge">02 / 22</span>
+        <span>1.1 → 1.2 · 合并访存</span>
+      </div>
+      <div class="v-nav-group">
+        <a class="v-nav-btn" href="./01_lesson1_playground.html" title="上一节：把显卡当成 36 个车间的快递大工厂（4 标签完整游乐场）">‹ 01</a>
+        <a class="v-nav-btn" href="./03_gemv_vs_gemm.html" title="下一节：吐 1 字 GEMV vs 读 512 字 GEMM 耗时账本 → PD 分离">03 ›</a>
+        <button id="v-theme-btn" type="button" class="v-nav-btn">☀️ 切换亮色</button>
+      </div>
+    </div>
+  </nav>
+  <main class="v-shell">
+    <header class="v-page-head">
+      <div class="v-page-meta">
+        <span>1.1 → 1.2 · 合并访存</span>
+        <a class="v-crumb-badge" href="../../LEARNING_GRAPH.html#1.1" title="在知识网中定位此节点">节点 1.1</a><a class="v-crumb-badge" href="../../LEARNING_GRAPH.html#1.2" title="在知识网中定位此节点">节点 1.2</a>
+        <span class="font-mono">快递箱利用率：6.25% → 100% (16×)</span>
+      </div>
+      <h1 class="v-page-title">02 · 快递箱拼车模拟器：未合并 6.25% vs 合并 100%</h1>
+      <p class="v-page-sub">一拍一拍对比“1 人竖算 1 行”为何白搬 93.75% 空气，改成“1 队 32 人横拼 1 行”后如何把 32B 快递箱塞满到 100%。</p>
+    </header>
+
+    <section class="v-stage-card">
+<div class="py-1.5 space-y-2.5 min-w-0">
+    <!-- 唯一紧凑控制栏 -->
+    <div class="flex flex-wrap items-center justify-between gap-2 pb-2 border-b border-[var(--card-border)] text-xs">
+      <div class="flex flex-wrap items-center gap-1.5">
+        <button id="btn-v0" type="button" class="px-2.5 py-1 rounded-md font-medium border cursor-pointer">
+          v0 笨办法（1人算1行）
+        </button>
+        <button id="btn-v1" type="button" class="px-2.5 py-1 rounded-md font-medium border cursor-pointer">
+          v1 聪明办法（1队合算1行）
+        </button>
+        <button id="btn-step" type="button" class="px-2 py-1 rounded-md border border-[var(--border)] bg-[var(--secondary)] text-[var(--secondary-foreground)] cursor-pointer">
+          下一拍
+        </button>
+        <button id="btn-play" type="button" class="px-2 py-1 rounded-md border border-[var(--border)] bg-[var(--secondary)] text-[var(--secondary-foreground)] cursor-pointer">
+          暂停
+        </button>
+      </div>
+      <span id="badge" class="px-2 py-0.5 rounded-full font-semibold tabular-nums"></span>
+    </div>
+
+    <!-- 主视觉区：左矩阵 vs 右真实显存快递箱 -->
+    <div class="grid grid-cols-1 sm:grid-cols-2 gap-3 min-w-0">
+      <!-- 左侧：人脑里的 2D 表格 -->
+      <div class="space-y-1.5 min-w-0">
+        <div class="flex items-center justify-between text-xs">
+          <span class="font-semibold">① 我们脑子里的权重表 W（4行×8列）</span>
+          <span id="step-label" class="font-mono text-[var(--muted-foreground)] tabular-nums"></span>
+        </div>
+        <div id="matrix-grid" class="grid grid-cols-8 gap-1"></div>
+        <div class="text-xs text-[var(--muted-foreground)]">
+          4 个亮格 = 同1拍一起干活的 4 个工人（真卡上是 32 个）
+        </div>
+      </div>
+
+      <!-- 右侧：显卡眼里的 1D 连续显存 + 快递箱 -->
+      <div class="space-y-1.5 min-w-0">
+        <div class="flex items-center justify-between text-xs">
+          <span class="font-semibold">② 显存真实排布（按箱搬运）</span>
+          <span id="box-stat" class="font-mono font-semibold tabular-nums"></span>
+        </div>
+        <div id="memory-boxes" class="grid grid-cols-2 gap-1.5"></div>
+        <div class="text-xs text-[var(--muted-foreground)]">
+          每箱固定搬 4 格连续数据（真卡每箱 32B = 16 个数字）
+        </div>
+      </div>
+    </div>
+
+    <!-- 一句话大白话总结 -->
+    <div id="takeaway" class="pt-2 border-t border-[var(--card-border)] text-xs leading-relaxed"></div>
+  </div>
+    </section>
+
+    <footer class="v-pager">
+      <a class="v-pager-link" href="./01_lesson1_playground.html">← 上一节：01 · 把显卡当成 36 个车间的快递大工厂（4 标签完…</a>
+      <a class="v-pager-link" href="./index.html">📚 全部 22 个互动图解</a>
+      <a class="v-pager-link" href="./03_gemv_vs_gemm.html">下一节：03 · 吐 1 字 GEMV vs 读 512 字 GE… →</a>
+    </footer>
+  </main>
+<script>
+    const ROWS = 4;
+    const COLS = 8;
+    const BOX_SIZE = 4; // 每箱 4 格（真实 GPU 每 32B Sector 装 16 个 BF16 数字）
+    let mode = 'v0';    // 'v0' | 'v1'
+    let step = 0;
+    let playing = true;
+    let timer = null;
+
+    const btnV0 = document.getElementById('btn-v0');
+    const btnV1 = document.getElementById('btn-v1');
+    const btnStep = document.getElementById('btn-step');
+    const btnPlay = document.getElementById('btn-play');
+    const badge = document.getElementById('badge');
+    const stepLabel = document.getElementById('step-label');
+    const boxStat = document.getElementById('box-stat');
+    const matrixGrid = document.getElementById('matrix-grid');
+    const memoryBoxes = document.getElementById('memory-boxes');
+    const takeaway = document.getElementById('takeaway');
+
+    function getActiveCoords() {
+      const list = [];
+      if (mode === 'v0') {
+        const col = step % COLS;
+        for (let r = 0; r < ROWS; r++) {
+          list.push({ r, c: col, worker: r });
+        }
+      } else {
+        // v1: 4 个工人协作算第 r 行，每次横着读连续 4 格
+        const totalChunks = ROWS * (COLS / BOX_SIZE); // 8 chunks
+        const chunkIdx = step % totalChunks;
+        const r = Math.floor(chunkIdx / (COLS / BOX_SIZE));
+        const cStart = (chunkIdx % (COLS / BOX_SIZE)) * BOX_SIZE;
+        for (let i = 0; i < BOX_SIZE; i++) {
+          list.push({ r, c: cStart + i, worker: i });
+        }
+      }
+      return list;
+    }
+
+    function render() {
+      const active = getActiveCoords();
+      const activeMap = new Map();
+      active.forEach(item => activeMap.set(item.r * COLS + item.c, item.worker));
+
+      // 更新模式按钮样式
+      if (mode === 'v0') {
+        btnV0.className = 'px-2.5 py-1 rounded-md font-semibold border cursor-pointer bg-[var(--primary)] text-[var(--primary-foreground)] border-[var(--primary)]';
+        btnV1.className = 'px-2.5 py-1 rounded-md font-medium border cursor-pointer bg-transparent text-[var(--muted-foreground)] border-[var(--border)]';
+      } else {
+        btnV1.className = 'px-2.5 py-1 rounded-md font-semibold border cursor-pointer bg-[var(--primary)] text-[var(--primary-foreground)] border-[var(--primary)]';
+        btnV0.className = 'px-2.5 py-1 rounded-md font-medium border cursor-pointer bg-transparent text-[var(--muted-foreground)] border-[var(--border)]';
+      }
+
+      btnPlay.textContent = playing ? '暂停' : '播放';
+
+      // 计算触发了几个快递箱
+      const touchedBoxes = new Set();
+      active.forEach(item => {
+        const flatIdx = item.r * COLS + item.c;
+        touchedBoxes.add(Math.floor(flatIdx / BOX_SIZE));
+      });
+      const numBoxes = touchedBoxes.size;
+
+      if (mode === 'v0') {
+        stepLabel.textContent = `第 ${(step % COLS)} 列（竖着拿）`;
+        badge.className = 'px-2 py-0.5 rounded-full font-semibold tabular-nums pill-err';
+        badge.textContent = '真卡利用率 6.25%（发 32 箱废 15/16）';
+        boxStat.className = 'font-mono font-semibold tabular-nums text-[var(--error)]';
+        boxStat.textContent = `发了 ${numBoxes} 个箱子`;
+        takeaway.innerHTML =
+          '<span class="font-semibold text-[var(--error)]">红灯原因：</span>显存是按行铺平的！<code class="font-mono">v0</code> 让 4 个工人竖着各拿不同行，地址隔老远，被迫发了 <strong>4 个快递箱</strong>，每箱只用 1 格、白搬 3 格（真卡上发 32 箱、每箱只用 1/16 = <strong>6.25%</strong>），这就是<strong>未合并访存</strong>！';
+      } else {
+        const chunkIdx = step % (ROWS * (COLS / BOX_SIZE));
+        const r = Math.floor(chunkIdx / 2);
+        const cStart = (chunkIdx % 2) * BOX_SIZE;
+        stepLabel.textContent = `第 ${r} 行 [${cStart}..${cStart + 3}]（横着拼车）`;
+        badge.className = 'px-2 py-0.5 rounded-full font-semibold tabular-nums pill-ok';
+        badge.textContent = '真卡利用率 100%（发 2 箱全满载）';
+        boxStat.className = 'font-mono font-semibold tabular-nums text-[var(--success)]';
+        boxStat.textContent = `只发 ${numBoxes} 个箱子`;
+        takeaway.innerHTML =
+          '<span class="font-semibold text-[var(--success)]">下节课怎么修：</span>把 4 个工人编成一队，手拉手横着读<strong>同一行相邻 4 格</strong>！所有数字刚好躺进<strong>同 1 个快递箱</strong>，1 滴都不浪费（真卡上 32 个人拼 2 箱 = <strong>100% 满载</strong>），这就是<strong>合并访存</strong>！';
+      }
+
+      // 渲染左侧 2D 矩阵
+      matrixGrid.innerHTML = '';
+      for (let r = 0; r < ROWS; r++) {
+        for (let c = 0; c < COLS; c++) {
+          const flat = r * COLS + c;
+          const worker = activeMap.get(flat);
+          const cell = document.createElement('div');
+          const isHit = worker !== undefined;
+          cell.className =
+            'cell-pop h-7 rounded border flex items-center justify-center text-xs font-mono tabular-nums ' +
+            (isHit
+              ? (mode === 'v0' ? 'tint-err font-bold text-[var(--error)] scale-105' : 'tint-ok font-bold text-[var(--success)] scale-105')
+              : 'tint-mut text-[var(--muted-foreground)]');
+          cell.textContent = isHit ? `工${worker}` : `${r},${c}`;
+          matrixGrid.appendChild(cell);
+        }
+      }
+
+      // 渲染右侧 8 个快递箱（4行 × 每行2箱）
+      memoryBoxes.innerHTML = '';
+      const totalBoxes = (ROWS * COLS) / BOX_SIZE;
+      for (let b = 0; b < totalBoxes; b++) {
+        const isTouched = touchedBoxes.has(b);
+        const boxEl = document.createElement('div');
+        boxEl.className =
+          'cell-pop rounded border px-1.5 py-1 flex items-center justify-between gap-1 ' +
+          (isTouched
+            ? (mode === 'v0' ? 'tint-err border-dashed' : 'tint-ok')
+            : 'tint-mut opacity-65');
+
+        const label = document.createElement('span');
+        label.className = 'text-xs font-mono text-[var(--muted-foreground)] shrink-0';
+        label.textContent = `箱${b}`;
+        boxEl.appendChild(label);
+
+        const slots = document.createElement('div');
+        slots.className = 'grid grid-cols-4 gap-0.5 flex-1';
+        for (let s = 0; s < BOX_SIZE; s++) {
+          const flat = b * BOX_SIZE + s;
+          const worker = activeMap.get(flat);
+          const slot = document.createElement('div');
+          if (worker !== undefined) {
+            slot.className =
+              'h-5 rounded-sm flex items-center justify-center text-xs font-bold ' +
+              (mode === 'v0'
+                ? 'bg-[var(--error)] text-[var(--primary-foreground)]'
+                : 'bg-[var(--success)] text-[var(--primary-foreground)]');
+            slot.textContent = `${worker}`;
+          } else {
+            slot.className =
+              'h-5 rounded-sm flex items-center justify-center text-xs ' +
+              (isTouched
+                ? 'border border-dashed border-[var(--error)] text-[var(--error)] opacity-75'
+                : 'bg-[var(--content)] text-[var(--muted-foreground)]');
+            slot.textContent = isTouched ? '废' : '·';
+          }
+          slots.appendChild(slot);
+        }
+        boxEl.appendChild(slots);
+        memoryBoxes.appendChild(boxEl);
+      }
+    }
+
+    function restartTimer() {
+      if (timer) clearInterval(timer);
+      if (playing) {
+        timer = setInterval(() => {
+          step++;
+          render();
+        }, 1100);
+      }
+    }
+
+    btnV0.addEventListener('click', () => { mode = 'v0'; step = 0; render(); restartTimer(); });
+    btnV1.addEventListener('click', () => { mode = 'v1'; step = 0; render(); restartTimer(); });
+    btnStep.addEventListener('click', () => { step++; render(); });
+    btnPlay.addEventListener('click', () => { playing = !playing; render(); restartTimer(); });
+
+    render();
+    restartTimer();
+  </script>
+  <script>
+    (function () {
+      var btn = document.getElementById('v-theme-btn');
+      function syncLabel() {
+        var cur = document.documentElement.getAttribute('data-theme') || 'dark';
+        if (btn) btn.textContent = cur === 'dark' ? '☀️ 切换亮色' : '🌙 切换暗色';
+      }
+      syncLabel();
+      if (btn) {
+        btn.addEventListener('click', function () {
+          var cur = document.documentElement.getAttribute('data-theme') || 'dark';
+          var next = cur === 'dark' ? 'light' : 'dark';
+          document.documentElement.setAttribute('data-theme', next);
+          try { localStorage.setItem('qwen4-sm120-theme', next); } catch (e) {}
+          syncLabel();
+          window.dispatchEvent(new Event('themechange'));
+        });
+      }
+    })();
+  </script>
+</body>
+</html>

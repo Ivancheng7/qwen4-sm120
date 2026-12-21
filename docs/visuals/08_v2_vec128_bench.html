@@ -1,0 +1,250 @@
+<!DOCTYPE html>
+<html lang="zh-CN" data-theme="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>08 · v2 128-bit 向量化战报：首次 107.7% 反超 cuBLASLt | qwen4-sm120 离线互动图解</title>
+  <script>
+    (function () {
+      try {
+        var t = localStorage.getItem('qwen4-sm120-theme') || 'dark';
+        document.documentElement.setAttribute('data-theme', t);
+      } catch (e) {
+        document.documentElement.setAttribute('data-theme', 'dark');
+      }
+    })();
+  </script>
+  <link rel="stylesheet" href="./shared_theme.css" />
+<style>
+    .tint-ok  { background: color-mix(in srgb, var(--success) 15%, transparent); border-color: var(--success); }
+    .tint-pri { background: color-mix(in srgb, var(--primary) 15%, transparent); border-color: var(--primary); }
+    .tint-war { background: color-mix(in srgb, var(--warning) 16%, transparent); border-color: var(--warning); }
+    .pill-ok  { background: color-mix(in srgb, var(--success) 18%, transparent); color: var(--success); }
+    .pill-war { background: color-mix(in srgb, var(--warning) 18%, transparent); color: var(--warning); }
+    .bar { transition: width 420ms cubic-bezier(0.22, 1, 0.36, 1); }
+  </style>
+</head>
+<body class="bg-[var(--background)] text-[var(--foreground)] antialiased m-0 p-0">
+  <nav class="v-topbar" aria-label="课程导航">
+    <div class="v-topbar-inner">
+      <div class="v-nav-group">
+        <a class="v-nav-btn" href="./index.html">← 返回课程总目录</a>
+        <a class="v-nav-btn v-nav-btn-pri" href="../../LEARNING_GRAPH.html#1.3">🕸️ 打开知识网</a>
+      </div>
+      <div class="v-crumb">
+        <span class="v-crumb-badge">08 / 22</span>
+        <span>1.3 · 第 3 课里程碑</span>
+      </div>
+      <div class="v-nav-group">
+        <a class="v-nav-btn" href="./07_warp_shuffle_vs_smem.html" title="上一节：抄黑板全班刹车 vs Warp Shuffle 口袋直连">‹ 07</a>
+        <a class="v-nav-btn" href="./09_three_hw_mysteries.html" title="下一节：硬件三连问：128-bit 满口径 / SM 交叉开关 / 栅栏罚站">09 ›</a>
+        <button id="v-theme-btn" type="button" class="v-nav-btn">☀️ 切换亮色</button>
+      </div>
+    </div>
+  </nav>
+  <main class="v-shell">
+    <header class="v-page-head">
+      <div class="v-page-meta">
+        <span>1.3 · 第 3 课里程碑</span>
+        <a class="v-crumb-badge" href="../../LEARNING_GRAPH.html#1.3" title="在知识网中定位此节点">节点 1.3</a>
+        <span class="font-mono">512×2048 206.6 GB/s (107.7% cuBLASLt!)</span>
+      </div>
+      <h1 class="v-page-title">08 · v2 128-bit 向量化战报：首次 107.7% 反超 cuBLASLt</h1>
+      <p class="v-page-sub">单变量升级 uint4 满口径加载（LDG.E.128 一把抓 8 颗 BF16），动态加载指令砍 8×、寄存器零增长，512×2048 首次反杀官方！</p>
+    </header>
+
+    <section class="v-stage-card">
+<div class="py-1.5 space-y-2.5 min-w-0">
+    <!-- 单行切换栏 -->
+    <div class="flex flex-wrap items-center justify-between gap-2 pb-2 border-b border-[var(--card-border)] text-xs">
+      <div class="flex flex-wrap items-center gap-1.5">
+        <button data-s="512x2048" class="s-btn px-2.5 py-1 rounded-md font-semibold border cursor-pointer">🏆 512×2048 (反超官方!)</button>
+        <button data-s="2048x2048" class="s-btn px-2.5 py-1 rounded-md font-semibold border cursor-pointer">2048×2048 (主投影)</button>
+        <button data-s="2048x512" class="s-btn px-2.5 py-1 rounded-md font-semibold border cursor-pointer">2048×512 (悬念!)</button>
+      </div>
+      <span id="top-pill" class="px-2.5 py-0.5 rounded-full font-bold tabular-nums"></span>
+    </div>
+
+    <!-- 主体：左三级跳速度条 + 右 8× 指令瘦身对比 -->
+    <div class="grid grid-cols-1 sm:grid-cols-12 gap-3 items-start min-w-0">
+      <div class="sm:col-span-7 space-y-1.5 text-xs">
+        <div class="flex items-center justify-between">
+          <span class="font-semibold">冷 L2 真实搬运速度（上限 382.94 GB/s）</span>
+          <span id="vs-v1" class="font-mono font-semibold text-[var(--success)]"></span>
+        </div>
+
+        <div class="space-y-0.5">
+          <div class="flex justify-between text-[var(--muted-foreground)]">
+            <span>v0 笨办法（未合并）</span>
+            <span id="t-v0" class="font-mono tabular-nums"></span>
+          </div>
+          <div class="h-2.5 rounded-full bg-[var(--content)] overflow-hidden">
+            <div id="b-v0" class="bar h-full rounded-full bg-[var(--error)]"></div>
+          </div>
+        </div>
+
+        <div class="space-y-0.5">
+          <div class="flex justify-between text-[var(--muted-foreground)]">
+            <span>v1 合并拼车（每次抓 1 颗糖 · 2B）</span>
+            <span id="t-v1" class="font-mono tabular-nums"></span>
+          </div>
+          <div class="h-3 rounded-full bg-[var(--content)] overflow-hidden">
+            <div id="b-v1" class="bar h-full rounded-full bg-[var(--warning)]"></div>
+          </div>
+        </div>
+
+        <div class="space-y-0.5">
+          <div class="flex justify-between">
+            <span class="font-bold">🚀 本课 v2 128-bit（一把抓 8 颗糖 · 16B）</span>
+            <span id="t-v2" class="font-mono font-bold tabular-nums text-[var(--success)]"></span>
+          </div>
+          <div class="h-4 rounded-full bg-[var(--content)] overflow-hidden">
+            <div id="b-v2" class="bar h-full rounded-full bg-[var(--success)]"></div>
+          </div>
+        </div>
+
+        <div class="space-y-0.5">
+          <div class="flex justify-between text-[var(--muted-foreground)]">
+            <span>官方裁判 cuBLASLt</span>
+            <span id="t-cb" class="font-mono tabular-nums text-[var(--primary)]"></span>
+          </div>
+          <div class="h-3 rounded-full bg-[var(--content)] overflow-hidden">
+            <div id="b-cb" class="bar h-full rounded-full bg-[var(--primary)]"></div>
+          </div>
+        </div>
+      </div>
+
+      <!-- 右：抓糖指令瘦身对比 + 体检单 -->
+      <div class="sm:col-span-5 space-y-2 text-xs">
+        <div class="p-2.5 rounded-lg border tint-pri space-y-1.5">
+          <div class="font-bold text-[var(--primary)]">🍬 一把抓 8 颗糖（SASS 实锤 8× 瘦身）</div>
+          <div class="space-y-1 font-mono">
+            <div class="flex justify-between">
+              <span class="text-[var(--muted-foreground)]">v1 伸手次数 (LDG.16):</span>
+              <span id="ins-v1" class="font-semibold text-[var(--warning)]"></span>
+            </div>
+            <div class="flex justify-between">
+              <span class="font-semibold">v2 伸手次数 (LDG.128):</span>
+              <span id="ins-v2" class="font-bold text-[var(--success)]"></span>
+            </div>
+          </div>
+          <div class="text-[var(--muted-foreground)]">
+            整队 32 人 1 条指令直接拉 <strong>512 字节</strong>（v1 仅 64 B）！
+          </div>
+        </div>
+
+        <div class="p-2.5 rounded-lg border tint-ok space-y-0.5 font-mono">
+          <div class="font-sans font-bold text-[var(--success)]">🩺 体检单：口袋一格都没多用！</div>
+          <div>口袋: <strong>39 regs</strong> (与v1持平) · <strong>0 spill</strong></div>
+          <div>黑板: 1024 B SMEM · <strong>6 次 BAR.SYNC 仍在!</strong></div>
+        </div>
+      </div>
+    </div>
+
+    <!-- 底部一句话核心解读 -->
+    <div id="note" class="pt-2 border-t border-[var(--card-border)] text-xs leading-relaxed"></div>
+  </div>
+    </section>
+
+    <footer class="v-pager">
+      <a class="v-pager-link" href="./07_warp_shuffle_vs_smem.html">← 上一节：07 · 抄黑板全班刹车 vs Warp Shuffle …</a>
+      <a class="v-pager-link" href="./index.html">📚 全部 22 个互动图解</a>
+      <a class="v-pager-link" href="./09_three_hw_mysteries.html">下一节：09 · 硬件三连问：128-bit 满口径 / SM 交… →</a>
+    </footer>
+  </main>
+<script>
+    const MAX_BW = 382.94;
+    const DATA = {
+      '512x2048': {
+        pill: '🏆 107.7% 反超官方 cuBLASLt!',
+        pillCls: 'pill-ok',
+        vsV1: 'v2 比 v1 再快 1.20×（累计 18.7×）',
+        v0: { us: 190.51, bw: 11.03 },
+        v1: { us: 12.22,  bw: 171.98 },
+        v2: { us: 10.18,  bw: 206.59, mbu: 53.95 },
+        cb: { us: 10.96,  bw: 191.81 },
+        insV1: '128 条 / 小队',
+        insV2: '16 条 / 小队 (↓8×)',
+        note: '<span class="font-semibold text-[var(--success)]">历史性时刻 · 首次反超英伟达！</span>在 MoE Gate (<code>512×2048</code>) 上，仅仅把标量读换成 <code>uint4</code> 一把抓 8 颗，速度就从 <strong>171.98 → 206.59 GB/s</strong>，直接把官方 <code>cuBLASLt</code> (191.81 GB/s) 甩在身后（<strong>107.7%</strong>）！'
+      },
+      '2048x2048': {
+        pill: '99.67% 贴脸打平官方！（差 0.08 µs）',
+        pillCls: 'pill-ok',
+        vsV1: 'v2 比 v1 再快 1.08×（累计 7.76×）',
+        v0: { us: 190.80, bw: 44.01 },
+        v1: { us: 26.59,  bw: 315.76 },
+        v2: { us: 24.59,  bw: 341.44, mbu: 89.16 },
+        cb: { us: 24.51,  bw: 342.56 },
+        insV1: '128 条 / 小队',
+        insV2: '16 条 / 小队 (↓8×)',
+        note: '<span class="font-semibold text-[var(--success)]">主投影 2048×2048：</span>从 <strong>315.76 → 341.44 GB/s</strong>，吃满 5060 Ti 物理搬运上限的 <strong>89.16%</strong>，只比官方 <code>cuBLASLt</code> 慢 <strong>0.08 微秒</strong>！更夸张的是热 L2 飙出 <strong>1529 GB/s（5.49 µs）</strong>，是官方（11.03 µs）整整 <strong>2 倍快</strong>！'
+      },
+      '2048x512': {
+        pill: '100.3% 打平 · 暴露出下节课大线索！',
+        pillCls: 'pill-war',
+        vsV1: 'v2 vs v1 = 1.00×（纹丝不动！）',
+        v0: { us: 51.20, bw: 41.06 },
+        v1: { us: 10.22, bw: 205.62 },
+        v2: { us: 10.21, bw: 205.94, mbu: 53.78 },
+        cb: { us: 10.24, bw: 205.30 },
+        insV1: '32 条 / 小队',
+        insV2: '仅 4 条 / 小队 (↓8×)',
+        note: '<span class="font-semibold text-[var(--warning)]">超神伏笔（呼应你刚预习的 Warp Shuffle！）：</span>明明搬货指令从 32 条暴砍到<strong>只剩 4 条</strong>，为什么耗时却纹丝不动（10.22 → 10.21 µs）？因为搬货已经瞬间干完了，剩下的时间全卡在收尾那 <strong>6 次全班抄黑板刹车（BAR.SYNC）</strong> 上！下节课 <strong>v3 Warp Shuffle</strong> 砸掉黑板，我们看它怎么起飞！'
+      }
+    };
+
+    let cur = '512x2048';
+    function render() {
+      const d = DATA[cur];
+      document.querySelectorAll('.s-btn').forEach(b => {
+        const on = b.dataset.s === cur;
+        b.className = 's-btn px-2.5 py-1 rounded-md font-semibold border cursor-pointer ' + (
+          on ? 'bg-[var(--primary)] text-[var(--primary-foreground)] border-[var(--primary)]'
+             : 'border-[var(--border)] text-[var(--muted-foreground)]'
+        );
+      });
+      const pill = document.getElementById('top-pill');
+      pill.className = `px-2.5 py-0.5 rounded-full font-bold tabular-nums ${d.pillCls}`;
+      pill.textContent = d.pill;
+      document.getElementById('vs-v1').textContent = d.vsV1;
+
+      document.getElementById('t-v0').textContent = `${d.v0.bw.toFixed(1)} GB/s (${d.v0.us.toFixed(1)} µs)`;
+      document.getElementById('t-v1').textContent = `${d.v1.bw.toFixed(1)} GB/s (${d.v1.us.toFixed(2)} µs)`;
+      document.getElementById('t-v2').textContent = `${d.v2.bw.toFixed(1)} GB/s (${d.v2.mbu.toFixed(1)}% · ${d.v2.us.toFixed(2)} µs)`;
+      document.getElementById('t-cb').textContent = `${d.cb.bw.toFixed(1)} GB/s (${d.cb.us.toFixed(2)} µs)`;
+
+      document.getElementById('b-v0').style.width = `${Math.max(2, d.v0.bw * 100 / MAX_BW).toFixed(1)}%`;
+      document.getElementById('b-v1').style.width = `${Math.min(100, d.v1.bw * 100 / MAX_BW).toFixed(1)}%`;
+      document.getElementById('b-v2').style.width = `${Math.min(100, d.v2.bw * 100 / MAX_BW).toFixed(1)}%`;
+      document.getElementById('b-cb').style.width = `${Math.min(100, d.cb.bw * 100 / MAX_BW).toFixed(1)}%`;
+
+      document.getElementById('ins-v1').textContent = d.insV1;
+      document.getElementById('ins-v2').textContent = d.insV2;
+      document.getElementById('note').innerHTML = d.note;
+    }
+
+    document.querySelectorAll('.s-btn').forEach(b => b.addEventListener('click', () => { cur = b.dataset.s; render(); }));
+    render();
+  </script>
+  <script>
+    (function () {
+      var btn = document.getElementById('v-theme-btn');
+      function syncLabel() {
+        var cur = document.documentElement.getAttribute('data-theme') || 'dark';
+        if (btn) btn.textContent = cur === 'dark' ? '☀️ 切换亮色' : '🌙 切换暗色';
+      }
+      syncLabel();
+      if (btn) {
+        btn.addEventListener('click', function () {
+          var cur = document.documentElement.getAttribute('data-theme') || 'dark';
+          var next = cur === 'dark' ? 'light' : 'dark';
+          document.documentElement.setAttribute('data-theme', next);
+          try { localStorage.setItem('qwen4-sm120-theme', next); } catch (e) {}
+          syncLabel();
+          window.dispatchEvent(new Event('themechange'));
+        });
+      }
+    })();
+  </script>
+</body>
+</html>

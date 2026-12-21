@@ -1,0 +1,33 @@
+[project]
+name = "qwen4-sm120"
+version = "0.1.0"
+description = "Zero-cuBLAS SM120a (RTX 5060 Ti / Blackwell) Qwen4-35B-A3B custom CUDA inference engine & white-box GPU kernel optimization toolkit"
+readme = "README.md"
+license = { text = "MIT" }
+requires-python = ">=3.10"
+
+[tool.ruff]
+target-version = "py310"
+line-length = 120
+src = ["scripts", "verify", "bench", "skills"]
+exclude = [
+    ".git",
+    "build",
+    "build_*",
+    "models",
+    "experiments",
+    "__pycache__",
+]
+
+[tool.ruff.lint]
+select = ["E", "F", "W", "B"]
+ignore = [
+    "E501",  # Allow >120-char strings/regex/PTX patterns where wrapping hurts readability
+    "E741",  # Allow short math/dimension names (l, I, O) in tensor/kernel tooling
+    "B008",  # Allow default function calls in CLI/dataclass helpers
+]
+
+[tool.ruff.format]
+quote-style = "double"
+indent-style = "space"
+line-ending = "lf"

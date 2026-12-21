@@ -1,0 +1,371 @@
+<!DOCTYPE html>
+<html lang="zh-CN" data-theme="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>11 · Split-K 甜点曲线 &amp; 左手攥 1 次 x 连炒 4 口锅 | qwen4-sm120 离线互动图解</title>
+  <script>
+    (function () {
+      try {
+        var t = localStorage.getItem('qwen4-sm120-theme') || 'dark';
+        document.documentElement.setAttribute('data-theme', t);
+      } catch (e) {
+        document.documentElement.setAttribute('data-theme', 'dark');
+      }
+    })();
+  </script>
+  <link rel="stylesheet" href="./shared_theme.css" />
+<style>
+    .tint-ok  { background: color-mix(in srgb, var(--success) 15%, transparent); border-color: var(--success); }
+    .tint-pri { background: color-mix(in srgb, var(--primary) 16%, transparent); border-color: var(--primary); }
+    .tint-war { background: color-mix(in srgb, var(--warning) 16%, transparent); border-color: var(--warning); }
+    .tint-err { background: color-mix(in srgb, var(--error) 15%, transparent); border-color: var(--error); }
+    .tint-mut { background: color-mix(in srgb, var(--muted-foreground) 8%, transparent); border-color: var(--card-border); }
+    .smooth { transition: all 220ms ease; }
+  </style>
+</head>
+<body class="bg-[var(--background)] text-[var(--foreground)] antialiased m-0 p-0">
+  <nav class="v-topbar" aria-label="课程导航">
+    <div class="v-topbar-inner">
+      <div class="v-nav-group">
+        <a class="v-nav-btn" href="./index.html">← 返回课程总目录</a>
+        <a class="v-nav-btn v-nav-btn-pri" href="../../LEARNING_GRAPH.html#1.5">🕸️ 打开知识网</a>
+      </div>
+      <div class="v-crumb">
+        <span class="v-crumb-badge">11 / 22</span>
+        <span>1.5 深化 · 直觉模型</span>
+      </div>
+      <div class="v-nav-group">
+        <a class="v-nav-btn" href="./10_splitk_and_multirow_concept.html" title="上一节：1.5 预习：Split-K 切段唤醒 SM &amp; 多行复用">‹ 10</a>
+        <a class="v-nav-btn" href="./12_v3_shuffle_bench.html" title="下一节：v3 Warp Shuffle 战报：SMEM/BAR 归零 + 冷热 L2 排除法">12 ›</a>
+        <button id="v-theme-btn" type="button" class="v-nav-btn">☀️ 切换亮色</button>
+      </div>
+    </div>
+  </nav>
+  <main class="v-shell">
+    <header class="v-page-head">
+      <div class="v-page-meta">
+        <span>1.5 深化 · 直觉模型</span>
+        <a class="v-crumb-badge" href="../../LEARNING_GRAPH.html#1.5" title="在知识网中定位此节点">节点 1.5</a>
+        <span class="font-mono">甜点权衡：SM 利用率 vs 合账开销 · R=4 省 75% x</span>
+      </div>
+      <h1 class="v-page-title">11 · Split-K 甜点曲线 &amp; 左手攥 1 次 x 连炒 4 口锅</h1>
+      <p class="v-page-sub">用 SVG 甜点曲线直观解释切段过少饿死车间、切段过多倒贴合账费，并用“1 次拿料炒 4 锅”看懂多行寄存器复用。</p>
+    </header>
+
+    <section class="v-stage-card">
+<div class="py-1.5 space-y-2.5 min-w-0">
+    <!-- 单行切换栏 -->
+    <div class="flex flex-wrap items-center justify-between gap-2 pb-2 border-b border-[var(--card-border)] text-xs">
+      <div class="flex flex-wrap items-center gap-1.5">
+        <button id="t-curve" type="button" class="px-2.5 py-1 rounded-md font-semibold border cursor-pointer">📈 疑问 ①：切 4 段 vs 8 段曲线图</button>
+        <button id="t-cook"  type="button" class="px-2.5 py-1 rounded-md font-semibold border cursor-pointer">🍳 疑问 ②：一图秒懂“多行复用”</button>
+      </div>
+      <span id="right-ctl" class="flex items-center gap-1"></span>
+    </div>
+
+    <!-- ==================== 视图 ①：Split-K 甜点曲线图 ==================== -->
+    <div id="v-curve" class="space-y-2 text-xs">
+      <div class="grid grid-cols-1 sm:grid-cols-12 gap-3 items-stretch">
+        <!-- SVG 曲线图（可点击每个 S 节点！） -->
+        <div class="sm:col-span-7 p-2 rounded-lg border border-[var(--card-border)] bg-[var(--content)]">
+          <div class="flex items-center justify-between px-1 pb-1">
+            <span class="font-semibold">512×2048 预估吞吐曲线（点击曲线上的圆点切换 S）</span>
+            <span class="font-mono text-[var(--muted-foreground)]">K = 2048</span>
+          </div>
+          <svg id="curve-svg" viewBox="0 0 420 175" class="w-full h-auto" style="max-height:185px"></svg>
+        </div>
+
+        <!-- 右侧：当前选中的 S 详细体检 -->
+        <div id="s-detail" class="sm:col-span-5 p-2.5 rounded-lg border space-y-2 flex flex-col justify-between"></div>
+      </div>
+
+      <div class="pt-2 border-t border-[var(--card-border)] leading-relaxed">
+        <span class="font-semibold text-[var(--primary)]">核心结论：</span>
+        并不是“死规定只能切 4 段”！<strong>S=4 和 S=8 都在甜点区</strong>（下节课我们直接把 <code>S=1,2,4,8</code> 全放到 5060 Ti 上跑真曲线打擂台！）。但切到 <strong>S=16 以上必然崩盘</strong>：1 个小队一铲子就能铲 <code>32×8=256</code> 格，切 16 段每段只剩 128 格，<strong>一半工人直接空手罚站</strong>，外加 16 队抢同一把合账锁！
+      </div>
+    </div>
+
+    <!-- ==================== 视图 ②：左手攥 1 次 x 连炒 4 口锅 ==================== -->
+    <div id="v-cook" class="hidden space-y-2 text-xs">
+      <div class="grid grid-cols-1 sm:grid-cols-12 gap-3 items-stretch">
+        <!-- 左：矩阵动画（左手 x vs 右手 W） -->
+        <div class="sm:col-span-7 p-2.5 rounded-lg border border-[var(--card-border)] bg-[var(--content)] space-y-2">
+          <div class="flex items-center justify-between">
+            <span id="cook-title" class="font-semibold"></span>
+            <span id="cook-step" class="font-mono text-[var(--primary)] font-bold"></span>
+          </div>
+
+          <!-- 输入向量 x（左手拿的葱姜蒜） -->
+          <div class="flex items-center gap-2">
+            <span class="w-16 shrink-0 font-semibold text-[var(--success)]">左手 x：</span>
+            <div id="cook-x" class="grid grid-cols-4 gap-1.5 flex-1"></div>
+          </div>
+
+          <!-- 4 行权重 W（4 口锅） -->
+          <div class="flex items-start gap-2">
+            <span class="w-16 shrink-0 font-semibold text-[var(--primary)] pt-1">右手 4行W：</span>
+            <div id="cook-w" class="grid grid-cols-4 gap-1 flex-1"></div>
+          </div>
+        </div>
+
+        <!-- 右：大白话对照 -->
+        <div id="cook-card" class="sm:col-span-5 p-2.5 rounded-lg border space-y-2 flex flex-col justify-between leading-relaxed"></div>
+      </div>
+
+      <div id="cook-bottom" class="pt-2 border-t border-[var(--card-border)] leading-relaxed"></div>
+    </div>
+  </div>
+    </section>
+
+    <footer class="v-pager">
+      <a class="v-pager-link" href="./10_splitk_and_multirow_concept.html">← 上一节：10 · 1.5 预习：Split-K 切段唤醒 SM &amp;…</a>
+      <a class="v-pager-link" href="./index.html">📚 全部 22 个互动图解</a>
+      <a class="v-pager-link" href="./12_v3_shuffle_bench.html">下一节：12 · v3 Warp Shuffle 战报：SMEM/… →</a>
+    </footer>
+  </main>
+<script>
+    let tab = 'curve';
+    let selS = 8; // 默认直接选中用户问的 S=8！
+    let cookMode = 'reuse'; // 'single' | 'reuse'
+    let cookStep = 0;       // 0..3 (x 的第几块)
+
+    // 理论物理模型（512×2048, K=2048, 每队每拍 32×8=256 个BF16）
+    const POINTS = [
+      { s: 1,  score: 54, blks: 64,   seg: 2048, steps: 8,   idlePct: 0,  merge: '无合账',  tone: 'tint-war',
+        verdict: '❌ 切太少：仅 64 工队（1.78 波），36 车间没吃饱、尾波 8 个车间闲置！' },
+      { s: 2,  score: 74, blks: 128,  seg: 1024, steps: 4,   idlePct: 0,  merge: '2 队合账', tone: 'tint-pri',
+        verdict: '↗ 明显提速：128 工队（3.56 波），车间开始热起来，但每段还能再分！' },
+      { s: 4,  score: 87, blks: 256,  seg: 512,  steps: 2,   idlePct: 0,  merge: '4 队合账', tone: 'tint-ok',
+        verdict: '✅ 黄金甜点 ①：256 工队（7.11 波）喂满 36 车间，每队正好扫 2 拍（512 格），合账开销极小！' },
+      { s: 8,  score: 85, blks: 512,  seg: 256,  steps: 1,   idlePct: 0,  merge: '8 队合账', tone: 'tint-ok',
+        verdict: '✅ 可以切 8 段！（甜点 ②）：每段正好 256 格 = 32 人刚好各铲 1 拍零浪费！但合账排队翻倍、每人只干 1 拍就收工，真实 5060 Ti 上 S=4 和 S=8 往往难分伯仲，必须实测挑赢家！' },
+      { s: 16, score: 56, blks: 1024, seg: 128,  steps: 0.5, idlePct: 50, merge: '16 队抢锁', tone: 'tint-err',
+        verdict: '💥 开始暴跌！每段只剩 128 格，1 队 32 人一铲子能扫 256 格 → 16~31 号（50% 工人）直接空手白站着，还 16 队抢合账锁！' },
+      { s: 32, score: 28, blks: 2048, seg: 64,   steps: 0.25,idlePct: 75, merge: '32 队踩踏', tone: 'tint-err',
+        verdict: '💀 彻底崩盘！75% 工人没活干，32 个小队全挤在同一个 y[row] 上排队加小计，合账比算账还慢！' }
+    ];
+
+    function getVar(k) { return getComputedStyle(document.documentElement).getPropertyValue(k).trim(); }
+
+    function renderCurve() {
+      const svg = document.getElementById('curve-svg');
+      const fg = getVar('--foreground');
+      const muted = getVar('--muted-foreground');
+      const border = getVar('--border');
+      const pri = getVar('--primary');
+      const ok = getVar('--success');
+      const err = getVar('--error');
+      const war = getVar('--warning');
+      const card = getVar('--card');
+
+      const padL = 38, padR = 22, padT = 18, padB = 34;
+      const cw = 420 - padL - padR;
+      const ch = 175 - padT - padB;
+      const xs = POINTS.map((_, i) => padL + (i / (POINTS.length - 1)) * cw);
+      const ys = POINTS.map(p => padT + ch - (p.score / 100) * ch);
+
+      // 甜点区间高光 (S=4..8)
+      let out = `<rect x="${xs[2] - 18}" y="${padT}" width="${(xs[3] - xs[2]) + 36}" height="${ch}" rx="6" fill="${ok}" fill-opacity="0.12"/>`;
+      out += `<text x="${(xs[2] + xs[3]) / 2}" y="${padT + 13}" text-anchor="middle" fill="${ok}" font-size="12" font-weight="700">甜点区 (S=4~8)</text>`;
+
+      // 水平参考网格
+      [25, 50, 75, 100].forEach(v => {
+        const y = padT + ch - (v / 100) * ch;
+        out += `<line x1="${padL}" y1="${y}" x2="${420 - padR}" y2="${y}" stroke="${border}" stroke-dasharray="3 3" stroke-opacity="0.6"/>`;
+        out += `<text x="${padL - 6}" y="${y + 4}" text-anchor="end" fill="${muted}" font-size="12">${v}%</text>`;
+      });
+
+      // 折线路径
+      const dPath = xs.map((x, i) => `${i === 0 ? 'M' : 'L'} ${x.toFixed(1)} ${ys[i].toFixed(1)}`).join(' ');
+      out += `<path d="${dPath}" fill="none" stroke="${pri}" stroke-width="2.6"/>`;
+
+      // 代价上升虚线（示意合账 + 工人闲置代价）
+      const costY = [92, 86, 76, 62, 32, 12].map(v => padT + (v / 100) * ch);
+      const cPath = xs.map((x, i) => `${i === 0 ? 'M' : 'L'} ${x.toFixed(1)} ${costY[i].toFixed(1)}`).join(' ');
+      out += `<path d="${cPath}" fill="none" stroke="${err}" stroke-width="1.6" stroke-dasharray="4 3" stroke-opacity="0.75"/>`;
+      out += `<text x="${xs[5] - 4}" y="${costY[5] - 5}" text-anchor="end" fill="${err}" font-size="12">切碎代价↑</text>`;
+
+      // 节点圆点 + 点击事件
+      POINTS.forEach((p, i) => {
+        const active = p.s === selS;
+        const col = p.s === 4 || p.s === 8 ? ok : (p.s >= 16 ? err : war);
+        out += `<g data-s="${p.s}" style="cursor:pointer">`;
+        if (active) {
+          out += `<circle cx="${xs[i]}" cy="${ys[i]}" r="12" fill="${col}" fill-opacity="0.22"/>`;
+        }
+        out += `<circle cx="${xs[i]}" cy="${ys[i]}" r="${active ? 6.5 : 5}" fill="${active ? col : card}" stroke="${col}" stroke-width="2.4"/>`;
+        out += `<text x="${xs[i]}" y="${padT + ch + 18}" text-anchor="middle" fill="${active ? fg : muted}" font-size="12" font-weight="${active ? '700' : '500'}">S=${p.s}</text>`;
+        out += `</g>`;
+      });
+
+      svg.innerHTML = out;
+      svg.querySelectorAll('g[data-s]').forEach(g => {
+        g.addEventListener('click', () => { selS = parseInt(g.dataset.s, 10); render(); });
+      });
+
+      // 右侧详情
+      const p = POINTS.find(x => x.s === selS);
+      const det = document.getElementById('s-detail');
+      det.className = `sm:col-span-5 p-2.5 rounded-lg border space-y-2 flex flex-col justify-between ${p.tone}`;
+      det.innerHTML = `
+        <div class="space-y-1.5">
+          <div class="flex items-center justify-between">
+            <span class="font-bold text-sm">当前选中：切 ${p.s} 段 (S=${p.s})</span>
+            <span class="font-mono font-bold">${p.blks} 工队</span>
+          </div>
+          <div class="grid grid-cols-2 gap-1.5 font-mono">
+            <div class="p-1.5 rounded bg-[var(--card)] border border-[var(--card-border)]">
+              <div class="text-[var(--muted-foreground)] font-sans">每段长度</div>
+              <div class="font-bold">${p.seg} 格 (${p.steps} 拍)</div>
+            </div>
+            <div class="p-1.5 rounded bg-[var(--card)] border border-[var(--card-border)]">
+              <div class="text-[var(--muted-foreground)] font-sans">工人空转 / 合账</div>
+              <div class="font-bold">${p.idlePct}% 闲 · ${p.merge}</div>
+            </div>
+          </div>
+        </div>
+        <div class="leading-relaxed">${p.verdict}</div>
+      `;
+    }
+
+    function renderCook() {
+      const k = cookStep % 4;
+      const isReuse = cookMode === 'reuse';
+      document.getElementById('cook-title').textContent = isReuse
+        ? '🍳 多行复用：1 位大厨左手攥 1 次 x，连炒 4 口锅！'
+        : '🐢 老办法：4 位大厨各去冰箱拿 4 次一模一样的 x！';
+      document.getElementById('cook-step').textContent = `当前算第 ${k} 列块`;
+
+      // x 条
+      const xEl = document.getElementById('cook-x');
+      xEl.innerHTML = '';
+      for (let c = 0; c < 4; c++) {
+        const hit = c === k;
+        const d = document.createElement('div');
+        d.className = 'smooth h-7 rounded border flex items-center justify-center font-mono ' + (
+          hit ? 'tint-ok font-bold text-[var(--success)] scale-105' : 'tint-mut text-[var(--muted-foreground)]'
+        );
+        d.textContent = hit ? (isReuse ? `x[${c}] 拿1次!` : `x[${c}] 拿4次`) : `x[${c}]`;
+        xEl.appendChild(d);
+      }
+
+      // W 4行×4列
+      const wEl = document.getElementById('cook-w');
+      wEl.innerHTML = '';
+      for (let r = 0; r < 4; r++) {
+        for (let c = 0; c < 4; c++) {
+          const hit = c === k;
+          const d = document.createElement('div');
+          d.className = 'smooth h-6 rounded border flex items-center justify-center font-mono ' + (
+            hit
+              ? (isReuse ? 'tint-pri font-bold text-[var(--primary)]' : 'tint-war font-bold text-[var(--warning)]')
+              : 'tint-mut text-[var(--muted-foreground)] opacity-60'
+          );
+          d.textContent = hit ? (isReuse ? `锅${r}←x[${c}]` : `队${r}独算`) : `W${r},${c}`;
+          wEl.appendChild(d);
+        }
+      }
+
+      const card = document.getElementById('cook-card');
+      const bot = document.getElementById('cook-bottom');
+      if (isReuse) {
+        card.className = 'sm:col-span-5 p-2.5 rounded-lg border tint-ok space-y-1.5 flex flex-col justify-between leading-relaxed';
+        card.innerHTML = `
+          <div class="font-bold text-[var(--success)]">✅ 为什么叫“多行寄存器复用”？</div>
+          <div>
+            因为 4 行权重乘的都是<strong>同一条输入 x</strong>！<br/>
+            让同 1 个小队手里同时端 <strong>4 口锅（4个口袋变量 acc0~acc3）</strong>：<br/>
+            ① 左手只去拿 <strong>1 次 <code>x[${k}]</code></strong> 攥在手里；<br/>
+            ② 右手连抓 <code>W[0]</code> <code>W[1]</code> <code>W[2]</code> <code>W[3]</code> 分别乘以手里的 <code>x[${k}]</code>！
+          </div>
+          <div class="font-mono font-bold text-[var(--success)]">结果：拿 x 的次数直降 4 倍！</div>
+        `;
+        bot.innerHTML = '<span class="font-semibold text-[var(--success)]">一句话记死：</span><strong>多行复用 = 拿 1 次葱姜蒜（<code>x</code>），顺手连炒 4 口锅（4 行 <code>W</code>）</strong>！绝不炒完 1 口锅就把葱姜蒜扔了、下口锅再重新跑去拿！';
+      } else {
+        card.className = 'sm:col-span-5 p-2.5 rounded-lg border tint-war space-y-1.5 flex flex-col justify-between leading-relaxed';
+        card.innerHTML = `
+          <div class="font-bold text-[var(--warning)]">🐢 老办法（v1/v2/v3）傻在哪？</div>
+          <div>
+            小队 0 算第 0 行，跑去拿一次 <code>x[${k}]</code> 用完就扔；<br/>
+            小队 1 算第 1 行，又跑去拿一次 <code>x[${k}]</code>；<br/>
+            …… 2048 行一共把同一条 <code>x</code> 傻傻发指令拿了 <strong>2048 遍</strong>！
+          </div>
+          <div class="font-mono font-bold text-[var(--warning)]">一半的取货指令全浪费在重复拿 x 上！</div>
+        `;
+        bot.innerHTML = '<span class="font-semibold text-[var(--warning)]">点右上角切回「1队炒4锅」对比：</span>只要让 1 个小队同时管 4 行，<code>x</code> 的重复搬运指令瞬间砍掉 75%，还能让每队干活更饱满（专治 <code>2048×512</code> 每队只干 2 拍就收工的毛病）！';
+      }
+    }
+
+    function render() {
+      const bc = document.getElementById('t-curve');
+      const bk = document.getElementById('t-cook');
+      bc.className = 'px-2.5 py-1 rounded-md font-semibold border cursor-pointer ' + (tab === 'curve' ? 'bg-[var(--primary)] text-[var(--primary-foreground)] border-[var(--primary)]' : 'border-[var(--border)] text-[var(--muted-foreground)]');
+      bk.className = 'px-2.5 py-1 rounded-md font-semibold border cursor-pointer ' + (tab === 'cook' ? 'bg-[var(--primary)] text-[var(--primary-foreground)] border-[var(--primary)]' : 'border-[var(--border)] text-[var(--muted-foreground)]');
+
+      document.getElementById('v-curve').classList.toggle('hidden', tab !== 'curve');
+      document.getElementById('v-cook').classList.toggle('hidden', tab !== 'cook');
+
+      const ctl = document.getElementById('right-ctl');
+      ctl.innerHTML = '';
+      if (tab === 'curve') {
+        [1, 4, 8, 16].forEach(s => {
+          const b = document.createElement('button');
+          b.type = 'button';
+          b.className = 'px-2 py-0.5 rounded border font-mono cursor-pointer ' + (selS === s ? 'bg-[var(--primary)] text-[var(--primary-foreground)] border-[var(--primary)] font-bold' : 'border-[var(--border)] text-[var(--muted-foreground)]');
+          b.textContent = `S=${s}`;
+          b.onclick = () => { selS = s; render(); };
+          ctl.appendChild(b);
+        });
+        renderCurve();
+      } else {
+        const b1 = document.createElement('button');
+        b1.type = 'button';
+        b1.className = 'px-2 py-0.5 rounded border cursor-pointer ' + (cookMode === 'single' ? 'bg-[var(--primary)] text-[var(--primary-foreground)] border-[var(--primary)] font-bold' : 'border-[var(--border)] text-[var(--muted-foreground)]');
+        b1.textContent = '老办法(拿4次)';
+        b1.onclick = () => { cookMode = 'single'; render(); };
+
+        const b2 = document.createElement('button');
+        b2.type = 'button';
+        b2.className = 'px-2 py-0.5 rounded border cursor-pointer ' + (cookMode === 'reuse' ? 'bg-[var(--primary)] text-[var(--primary-foreground)] border-[var(--primary)] font-bold' : 'border-[var(--border)] text-[var(--muted-foreground)]');
+        b2.textContent = '1队炒4锅(复用)';
+        b2.onclick = () => { cookMode = 'reuse'; render(); };
+
+        const b3 = document.createElement('button');
+        b3.type = 'button';
+        b3.className = 'px-2 py-0.5 rounded border border-[var(--border)] bg-[var(--secondary)] text-[var(--secondary-foreground)] cursor-pointer';
+        b3.textContent = '下一列 ▶';
+        b3.onclick = () => { cookStep++; render(); };
+
+        ctl.append(b1, b2, b3);
+        renderCook();
+      }
+    }
+
+    document.getElementById('t-curve').onclick = () => { tab = 'curve'; render(); };
+    document.getElementById('t-cook').onclick = () => { tab = 'cook'; render(); };
+    window.addEventListener('themechange', () => { if (tab === 'curve') renderCurve(); });
+    render();
+  </script>
+  <script>
+    (function () {
+      var btn = document.getElementById('v-theme-btn');
+      function syncLabel() {
+        var cur = document.documentElement.getAttribute('data-theme') || 'dark';
+        if (btn) btn.textContent = cur === 'dark' ? '☀️ 切换亮色' : '🌙 切换暗色';
+      }
+      syncLabel();
+      if (btn) {
+        btn.addEventListener('click', function () {
+          var cur = document.documentElement.getAttribute('data-theme') || 'dark';
+          var next = cur === 'dark' ? 'light' : 'dark';
+          document.documentElement.setAttribute('data-theme', next);
+          try { localStorage.setItem('qwen4-sm120-theme', next); } catch (e) {}
+          syncLabel();
+          window.dispatchEvent(new Event('themechange'));
+        });
+      }
+    })();
+  </script>
+</body>
+</html>

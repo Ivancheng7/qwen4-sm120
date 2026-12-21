@@ -1,0 +1,63 @@
+{
+  "schema_version": "1.0",
+  "model": "Qwen4-35B-A3B-UD-IQ2_XS",
+  "engine": "build/run_qwen4_real_opt (zero-cuBLAS sm_120a, libcudart-only)",
+  "corpus_path": "verify/golden_corpus.json",
+  "corpus_sha256": "bd38e7d614a21430434e37bfe3a88a2854fb5df7699ceb8990771fcf0029ec2d",
+  "npz_path": "verify/golden_ref_ud_iq2xs.npz",
+  "npz_sha256": "e20df391e2813c3cc6b1ccb25822c6638d296c59e36b6721a8ebc46601164887",
+  "npz_bytes": 419955,
+  "npz_keys": [
+    "token_ids [439] int32",
+    "target_ids [438] int32",
+    "target_log_probs [438] float32",
+    "top64_ids [438, 64] int32",
+    "top64_log_probs [438, 64] float32",
+    "top64_logits [438, 64] float32",
+    "logsumexp [438] float32",
+    "router_top8 [40, 438, 8] int32"
+  ],
+  "n_tokens": 439,
+  "n_eval": 438,
+  "vocab_size": 248320,
+  "num_layers": 40,
+  "exact_full_vocab_ppl": 5.04198,
+  "mean_nll": 1.6178,
+  "top1_hits": 283,
+  "top1_acc_pct": 64.61,
+  "elapsed_ms": 2140.88,
+  "quarter_breakdown": {
+    "q1_en_blackwell": {
+      "slice": [
+        0,
+        109
+      ],
+      "mean_nll": 1.963903,
+      "ppl": 7.1271
+    },
+    "q2_zh_qwen4": {
+      "slice": [
+        109,
+        218
+      ],
+      "mean_nll": 2.810204,
+      "ppl": 16.6133
+    },
+    "q3_py_wht": {
+      "slice": [
+        218,
+        327
+      ],
+      "mean_nll": 0.299482,
+      "ppl": 1.3492
+    },
+    "q4_math_roofline": {
+      "slice": [
+        327,
+        438
+      ],
+      "mean_nll": 1.401574,
+      "ppl": 4.0616
+    }
+  }
+}

@@ -1,0 +1,64 @@
+# Build directories & CMake artifacts
+build/
+build_*/
+cmake-build-*/
+CMakeFiles/
+CMakeCache.txt
+
+# Model weights, packed binaries & large numeric dumps
+models/*.q4sm120
+models/*.engram4k
+models/*.sha256
+models/*.json
+*.q4sm120
+*.engram4k
+*.gguf
+*.safetensors
+*.npz
+*.bin
+*.pt
+*.pth
+*.onnx
+
+# Compiled objects, libraries & CUDA intermediates
+*.o
+*.obj
+*.so
+*.so.*
+*.a
+*.dll
+*.dylib
+*.exe
+*.fatbin
+*.ptx
+*.cubin
+*.out
+
+# Profilers & traces
+*.ncu-rep
+*.nsys-rep
+*.sqlite
+*.qdrep
+
+# Python & virtual environments
+__pycache__/
+*.py[cod]
+*$py.class
+*.egg-info/
+.venv/
+venv/
+.pytest_cache/
+.ruff_cache/
+.mypy_cache/
+
+# Logs, scratch & local experiments
+*.log
+*.tmp
+*.bak
+*.swp
+*~
+.DS_Store
+Thumbs.db
+scratch/
+tmp/
+experiments/

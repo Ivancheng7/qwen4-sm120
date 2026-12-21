@@ -1,0 +1,29 @@
+# Enforce LF line endings across cross-platform Windows / WSL2 / Linux checkouts
+* text=auto eol=lf
+
+*.sh text eol=lf
+*.py text eol=lf
+*.cu text eol=lf linguist-language=CUDA
+*.cuh text eol=lf linguist-language=CUDA
+*.h text eol=lf
+*.hpp text eol=lf
+*.cpp text eol=lf
+*.cc text eol=lf
+*.md text eol=lf
+*.json text eol=lf
+*.toml text eol=lf
+*.yml text eol=lf
+*.yaml text eol=lf
+CMakeLists.txt text eol=lf
+.clang-format text eol=lf
+.gitignore text eol=lf
+LICENSE text eol=lf
+
+# Binary extensions
+*.q4sm120 binary
+*.engram4k binary
+*.gguf binary
+*.safetensors binary
+*.npz binary
+*.png binary
+*.jpg binary

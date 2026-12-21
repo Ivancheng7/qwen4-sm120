@@ -1,0 +1,111 @@
+name: CPU-Only CI (Lint, Self-Tests, sm_120a Build, 0-Spill & Zero-cuBLAS Gates)
+
+on:
+  push:
+    branches: [main, master]
+  pull_request:
+  workflow_dispatch:
+
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  lint-and-python-gates:
+    name: Lint, Privacy Hygiene & CPU Self-Tests
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python 3.12
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Install dev dependencies (numpy, ruff)
+        run: |
+          python3 -m pip install --upgrade pip
+          python3 -m pip install numpy ruff
+
+      - name: Run full-repo lint, zero-cuBLAS source audit, privacy leak & repo harness gate
+        run: bash scripts/lint_all.sh
+
+      - name: Run deterministic Repo Harness self-test & architectural guardrails
+        run: |
+          python3 scripts/check_repo_harness.py --self-test
+          python3 scripts/check_repo_harness.py
+
+      - name: Verify deterministic clean-room E8P_G64 codebook reproduction
+        run: python3 scripts/gen_e8p_codebook.py --verify
+
+      - name: Run CPU-only synthetic .q4sm120 smoke-pack & contract self-test
+        run: python3 scripts/make_smoke_q4sm120.py --verify
+
+      - name: Run HTTP/SSE server & persistent --daemon protocol self-test
+        run: python3 scripts/q4sm120_chat_server.py --self-test
+
+      - name: Run server protocol, disconnect isolation & 1,000-round mock soak suite
+        run: python3 verify/test_server_protocol.py
+
+      - name: Run long-context verifier & 6-dimension benchmark self-tests
+        run: |
+          python3 verify/eval_long_context.py --self-test
+          python3 bench/bench_six_dim.py self-test
+
+      - name: Run ptxas/symbol CI gate parser self-test
+        run: python3 scripts/ci_check_ptxas_and_symbols.py --self-test
+
+  cuda-sm120a-compile-gates:
+    name: CUDA 12.8 sm_120a Compile, 0-Spill & Zero-cuBLAS Gate (CPU-only)
+    runs-on: ubuntu-24.04
+    container:
+      image: nvidia/cuda:12.8.1-devel-ubuntu24.04
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Install build tools (cmake >= 3.28, ninja, g++-14, binutils, python3)
+        run: |
+          apt-get update
+          apt-get install -y --no-install-recommends \
+            cmake ninja-build g++-14 gcc-14 binutils python3 git
+          cmake --version
+          nvcc --version
+          g++-14 --version
+
+      - name: Configure CMake (sm_120a, zero-cuBLAS mode)
+        run: |
+          cmake -B build_ci -G Ninja \
+            -DCMAKE_BUILD_TYPE=Release \
+            -DCMAKE_C_COMPILER=/usr/bin/gcc-14 \
+            -DCMAKE_CXX_COMPILER=/usr/bin/g++-14 \
+            -DCMAKE_CUDA_HOST_COMPILER=/usr/bin/g++-14 \
+            -DCMAKE_CUDA_ARCHITECTURES=120a \
+            -DQWEN4_BUILD_CUBLAS_JUDGES=OFF
+
+      - name: Build core library and flagship zero-cuBLAS binaries (capture ptxas -v)
+        run: |
+          set -o pipefail
+          cmake --build build_ci -j2 --target \
+            qwen4_sm120 \
+            qwen4_sm120_capi \
+            run_q4sm120_final \
+            run_qwen4_real_opt \
+            bench_q4sm120_e8p_v2 \
+            verify_q4sm120_cuda \
+            test_longctx_modules \
+            2>&1 | tee build_ci/ptxas_build.log
+
+      - name: Enforce ptxas 0-stack / 0-spill & nm/ldd zero-cuBLAS / zero-exit gates
+        run: |
+          python3 scripts/ci_check_ptxas_and_symbols.py \
+            --ptxas-log build_ci/ptxas_build.log \
+            --min-kernels 50 \
+            --lib build_ci/libqwen4_sm120.a \
+            --lib build_ci/libqwen4_sm120_capi.so \
+            --bin build_ci/run_q4sm120_final \
+            --bin build_ci/run_qwen4_real_opt \
+            --bin build_ci/bench_q4sm120_e8p_v2 \
+            --bin build_ci/verify_q4sm120_cuda \
+            --bin build_ci/test_longctx_modules

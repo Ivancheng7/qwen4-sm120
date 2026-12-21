@@ -1,0 +1,299 @@
+<!DOCTYPE html>
+<html lang="zh-CN" data-theme="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>13 · 孤狼 GEMM 为什么卡搬运墙 &amp; 5060 Ti 128 FLOP/B 拐点 | qwen4-sm120 离线互动图解</title>
+  <script>
+    (function () {
+      try {
+        var t = localStorage.getItem('qwen4-sm120-theme') || 'dark';
+        document.documentElement.setAttribute('data-theme', t);
+      } catch (e) {
+        document.documentElement.setAttribute('data-theme', 'dark');
+      }
+    })();
+  </script>
+  <link rel="stylesheet" href="./shared_theme.css" />
+<style>
+    .tint-ok  { background: color-mix(in srgb, var(--success) 15%, transparent); border-color: var(--success); }
+    .tint-pri { background: color-mix(in srgb, var(--primary) 16%, transparent); border-color: var(--primary); }
+    .tint-war { background: color-mix(in srgb, var(--warning) 16%, transparent); border-color: var(--warning); }
+    .tint-err { background: color-mix(in srgb, var(--error) 15%, transparent); border-color: var(--error); }
+    .tint-mut { background: color-mix(in srgb, var(--muted-foreground) 8%, transparent); border-color: var(--card-border); }
+    .bar { transition: width 400ms cubic-bezier(0.22, 1, 0.36, 1); }
+    .smooth { transition: all 220ms ease; }
+  </style>
+</head>
+<body class="bg-[var(--background)] text-[var(--foreground)] antialiased m-0 p-0">
+  <nav class="v-topbar" aria-label="课程导航">
+    <div class="v-topbar-inner">
+      <div class="v-nav-group">
+        <a class="v-nav-btn" href="./index.html">← 返回课程总目录</a>
+        <a class="v-nav-btn v-nav-btn-pri" href="../../LEARNING_GRAPH.html#ROOFLINE">🕸️ 打开知识网</a>
+      </div>
+      <div class="v-crumb">
+        <span class="v-crumb-badge">13 / 22</span>
+        <span>2.1 预习 · Roofline</span>
+      </div>
+      <div class="v-nav-group">
+        <a class="v-nav-btn" href="./12_v3_shuffle_bench.html" title="上一节：v3 Warp Shuffle 战报：SMEM/BAR 归零 + 冷热 L2 排除法">‹ 12</a>
+        <a class="v-nav-btn" href="./14_lowbit_bf16_fp8_nvfp4.html" title="下一节：低比特压缩魔法：1 铲子 8→16→32 颗 &amp; 免费白嫖解压">14 ›</a>
+        <button id="v-theme-btn" type="button" class="v-nav-btn">☀️ 切换亮色</button>
+      </div>
+    </div>
+  </nav>
+  <main class="v-shell">
+    <header class="v-page-head">
+      <div class="v-page-meta">
+        <span>2.1 预习 · Roofline</span>
+        <a class="v-crumb-badge" href="../../LEARNING_GRAPH.html#ROOFLINE" title="在知识网中定位此节点">节点 ROOFLINE</a><a class="v-crumb-badge" href="../../LEARNING_GRAPH.html#2.1" title="在知识网中定位此节点">节点 2.1</a><a class="v-crumb-badge" href="../../LEARNING_GRAPH.html#0.1" title="在知识网中定位此节点">节点 0.1</a>
+        <span class="font-mono">5060 Ti 拐点 128 FLOP/B · Naive 仅 0.5 FLOP/B</span>
+      </div>
+      <h1 class="v-page-title">13 · 孤狼 GEMM 为什么卡搬运墙 &amp; 5060 Ti 128 FLOP/B 拐点</h1>
+      <p class="v-page-sub">算清 RTX 5060 Ti 48.97 TF ÷ 382.94 GB/s ≈ 128 FLOP/B 生死拐点，亲眼看无复用 GEMM 为何被死死锁在 0.19~1 TF。</p>
+    </header>
+
+    <section class="v-stage-card">
+<div class="py-1.5 space-y-2.5 min-w-0">
+    <!-- 唯一紧凑控制栏 -->
+    <div class="flex flex-wrap items-center justify-between gap-2 pb-2 border-b border-[var(--card-border)] text-xs">
+      <div class="flex flex-wrap items-center gap-1.5">
+        <button data-b="1"   class="b-btn px-2.5 py-1 rounded-md font-semibold border cursor-pointer">2.1 孤狼无复用 (v0)</button>
+        <button data-b="32"  class="b-btn px-2.5 py-1 rounded-md font-semibold border cursor-pointer">2.2 黑板切块 (32×32)</button>
+        <button data-b="128" class="b-btn px-2.5 py-1 rounded-md font-semibold border cursor-pointer">2.3+ 寄存器大块 (128×128)</button>
+        <button data-b="256" class="b-btn px-2.5 py-1 rounded-md font-semibold border cursor-pointer">🏆 吃满拐点 (256×256)</button>
+      </div>
+      <span id="wall-pill" class="px-2 py-0.5 rounded-full font-bold"></span>
+    </div>
+
+    <!-- 主体：左搬货复用直观对比 + 右 5060 Ti 屋顶线进度条 -->
+    <div class="grid grid-cols-1 sm:grid-cols-12 gap-3 items-stretch text-xs">
+      <!-- 左：大仓库被反复折腾多少次？ -->
+      <div class="sm:col-span-6 p-2.5 rounded-lg border border-[var(--card-border)] bg-[var(--content)] space-y-2 flex flex-col justify-between">
+        <div class="space-y-1.5">
+          <div class="flex items-center justify-between">
+            <span class="font-semibold">A × B = C（2048×2048 矩阵）</span>
+            <span id="trip-badge" class="font-mono font-bold"></span>
+          </div>
+          <!-- 视觉小格子示意：1 个孤狼 vs 一整块协同 -->
+          <div class="flex items-center justify-around gap-2 py-1">
+            <div class="text-center space-y-1">
+              <div class="text-[var(--muted-foreground)] font-mono">矩阵 A</div>
+              <div id="grid-a" class="grid grid-cols-4 gap-0.5"></div>
+            </div>
+            <span class="font-bold text-[var(--muted-foreground)]">×</span>
+            <div class="text-center space-y-1">
+              <div class="text-[var(--muted-foreground)] font-mono">矩阵 B</div>
+              <div id="grid-b" class="grid grid-cols-4 gap-0.5"></div>
+            </div>
+            <span class="font-bold text-[var(--muted-foreground)]">=</span>
+            <div class="text-center space-y-1">
+              <div class="text-[var(--muted-foreground)] font-mono">结果 C</div>
+              <div id="grid-c" class="grid grid-cols-4 gap-0.5"></div>
+            </div>
+          </div>
+        </div>
+        <div id="left-desc" class="p-2 rounded border leading-relaxed"></div>
+      </div>
+
+      <!-- 右：你的 5060 Ti 物理算术账本（带宽天花板 vs 48.97 TF 算力天花板） -->
+      <div class="sm:col-span-6 p-2.5 rounded-lg border border-[var(--card-border)] bg-[var(--content)] space-y-2.5 flex flex-col justify-between">
+        <div class="space-y-2">
+          <div class="flex items-center justify-between">
+            <span class="font-semibold">每搬 1 字节顺手算几次？（算术强度）</span>
+            <span id="ai-val" class="font-mono font-bold text-[var(--primary)]"></span>
+          </div>
+
+          <!-- 拐点进度条 (满格 = 128 FLOP/B) -->
+          <div class="space-y-1">
+            <div class="flex justify-between text-[var(--muted-foreground)] font-mono">
+              <span>0 (纯搬运)</span>
+              <span class="font-bold text-[var(--foreground)]">5060 Ti 拐点: 128 次/字节</span>
+            </div>
+            <div class="h-3.5 rounded-full bg-[var(--card)] border border-[var(--card-border)] overflow-hidden">
+              <div id="ai-bar" class="bar h-full rounded-full"></div>
+            </div>
+          </div>
+
+          <!-- 实际封顶算力条 (满格 = 48.97 TF) -->
+          <div class="space-y-1 pt-1">
+            <div class="flex justify-between">
+              <span class="font-semibold">理论最高能跑出多少算力？</span>
+              <span id="tf-val" class="font-mono font-bold tabular-nums"></span>
+            </div>
+            <div class="h-4 rounded-full bg-[var(--card)] border border-[var(--card-border)] overflow-hidden">
+              <div id="tf-bar" class="bar h-full rounded-full"></div>
+            </div>
+            <div class="flex justify-between font-mono text-[var(--muted-foreground)]">
+              <span>反面教材 garlic: 0.99 TF</span>
+              <span>BF16 天花板: 48.97 TF</span>
+            </div>
+          </div>
+        </div>
+
+        <div id="right-verdict" class="p-2 rounded border font-medium leading-snug"></div>
+      </div>
+    </div>
+
+    <!-- 底部一句话总结 -->
+    <div id="bottom-line" class="pt-2 border-t border-[var(--card-border)] text-xs leading-relaxed"></div>
+  </div>
+    </section>
+
+    <footer class="v-pager">
+      <a class="v-pager-link" href="./12_v3_shuffle_bench.html">← 上一节：12 · v3 Warp Shuffle 战报：SMEM/…</a>
+      <a class="v-pager-link" href="./index.html">📚 全部 22 个互动图解</a>
+      <a class="v-pager-link" href="./14_lowbit_bf16_fp8_nvfp4.html">下一节：14 · 低比特压缩魔法：1 铲子 8→16→32 颗 &amp;… →</a>
+    </footer>
+  </main>
+<script>
+    const D2D = 382.94;   // GB/s
+    const PEAK_TF = 48.97; // BF16 TFLOPS
+
+    // BF16 每元素 2 字节：B×B 分块每次搬 2*B*K*2B = 4BK 字节，做 2*B*B*K 次运算 -> AI = B / 2 FLOP/B
+    const MODES = {
+      1: {
+        ai: 0.5,
+        trips: '同一行被重搬 2048 遍!',
+        tripCls: 'text-[var(--error)]',
+        wall: '🧱 死卡搬运墙！(99% 算力摸鱼)',
+        wallCls: 'tint-err text-[var(--error)]',
+        tone: 'tint-err',
+        barCol: 'bg-[var(--error)]',
+        cSize: 1,
+        left: '<strong>2.1 孤狼 v0 Naive：</strong>每个工人只管算 C 里 <strong>1 个格子</strong>，彼此不共享数据！结果整张 A、B 表被 419 万个孤狼从仓库<strong>硬生生重复搬了 2048 遍</strong>！',
+        right: '382.94 GB/s × 0.5 = <strong>物理封顶 0.19 TF</strong>（靠 L2 蹭点缓存也就 ~1 TF）——把 48.97 TF 超级跑车硬生生开成了老头乐！',
+        bottom: '<span class="font-semibold text-[var(--error)]">2.1 的核心教训：</span><strong>“大矩阵 GEMM 是算力瓶颈”只是理论潜力，不是白送的！</strong> 如果你不做数据复用，孤狼式 GEMM 照样会被显存搬运锁死在 1 TF 以下！点上面 <strong>「2.2 黑板切块」</strong> 看看怎么破局！'
+      },
+      32: {
+        ai: 16,
+        trips: '搬运量暴降 32 倍!',
+        tripCls: 'text-[var(--warning)]',
+        wall: '↗ 挣脱起点，仍在搬运墙',
+        wallCls: 'tint-war text-[var(--warning)]',
+        tone: 'tint-war',
+        barCol: 'bg-[var(--warning)]',
+        cSize: 2,
+        left: '<strong>2.2 共享黑板切块（32×32）：</strong>把 1024 个工人编成一队，合力搬 1 小块 A 和 B 放上<strong>共享黑板</strong>，大家共用算 32 遍，去大仓库的次数猛砍 32 倍！',
+        right: '382.94 GB/s × 16 = <strong>上限飙升到 6.13 TF（暴涨 32×！）</strong>，但离 48.97 TF 还差一截——且黑板自己开始堵车了！',
+        bottom: '<span class="font-semibold text-[var(--warning)]">为什么 32×32 还不够？</span> 每搬 1 字节才算 16 次，离 5060 Ti 的拐点（<strong>128 次/字节</strong>）还差 8 倍！必须把块切得更大，并搬进更快的随身口袋（<strong>2.3 寄存器分块</strong>）！'
+      },
+      128: {
+        ai: 64,
+        trips: '搬运量暴降 128 倍!',
+        tripCls: 'text-[var(--primary)]',
+        wall: '🚀 逼近算力墙！(一半跑满)',
+        wallCls: 'tint-pri text-[var(--primary)]',
+        tone: 'tint-pri',
+        barCol: 'bg-[var(--primary)]',
+        cSize: 3,
+        left: '<strong>2.3+ 黑板 + 寄存器大块（128×128）：</strong>黑板接住大块，每个工人再从黑板抓 8×8 小块锁进随身口袋做外积，仓库搬运量直降 <strong>128 倍</strong>！',
+        right: '382.94 GB/s × 64 = <strong>上限飙到 24.5 TF</strong>（若配合 L2 复用 + 双缓冲 TMA 流水线，开始真正触碰 Tensor Core 火力！）',
+        bottom: '<span class="font-semibold text-[var(--primary)]">看到规律了吗？</span> 分块越大，每从大仓库搬 1 字节数据能“一鱼多吃”算的次数就越多！点最右边 <strong>「吃满拐点 (256×256)」</strong>！'
+      },
+      256: {
+        ai: 128,
+        trips: '搬运量暴降 256 倍!',
+        tripCls: 'text-[var(--success)]',
+        wall: '🏆 突破拐点 · 撞进 48.97 TF 算力墙!',
+        wallCls: 'tint-ok text-[var(--success)]',
+        tone: 'tint-ok',
+        barCol: 'bg-[var(--success)]',
+        cSize: 4,
+        left: '<strong>终极态（大块 + TMA 异步搬运 + Tensor Core）：</strong>数据被极致复用 <strong>256 遍</strong>，后台专职搬运工 TMA 默默供货，前台 Tensor Core 火力全开！',
+        right: '382.94 × 128 = 49.0 TF ≥ <strong>48.97 TF 天花板！</strong>彻底摆脱搬运束缚，正式由算力封顶（第 2 关终极目标：45~48.8 TF，再到 FP8 168 TF / NVFP4 310 TF）！',
+        bottom: '<span class="font-semibold text-[var(--success)]">记住你 5060 Ti 的黄金数字：</span><strong>128 次/字节</strong>（<code>48.97 TF ÷ 382.94 GB/s</code>）。算术强度低于 128 永远卡搬运；超过 128 才算真正踏进算力墙！整个第 2 关（2.1→2.8）就是一路把复用率从 1 拉到 256+ 的通关史！'
+      }
+    };
+
+    let curB = 1;
+
+    function drawMiniGrid(id, activeFn, colorCls) {
+      const el = document.getElementById(id);
+      el.innerHTML = '';
+      for (let r = 0; r < 4; r++) {
+        for (let c = 0; c < 4; c++) {
+          const d = document.createElement('div');
+          const on = activeFn(r, c);
+          d.className = 'smooth w-4 h-4 rounded-sm border ' + (on ? colorCls : 'tint-mut opacity-50');
+          el.appendChild(d);
+        }
+      }
+    }
+
+    function render() {
+      const m = MODES[curB];
+      document.querySelectorAll('.b-btn').forEach(b => {
+        const on = parseInt(b.dataset.b, 10) === curB;
+        b.className = 'b-btn px-2.5 py-1 rounded-md font-semibold border cursor-pointer ' + (
+          on ? 'bg-[var(--primary)] text-[var(--primary-foreground)] border-[var(--primary)]'
+             : 'border-[var(--border)] text-[var(--muted-foreground)]'
+        );
+      });
+
+      const wp = document.getElementById('wall-pill');
+      wp.className = `px-2 py-0.5 rounded-full font-bold border ${m.wallCls}`;
+      wp.textContent = m.wall;
+
+      const tb = document.getElementById('trip-badge');
+      tb.className = `font-mono font-bold ${m.tripCls}`;
+      tb.textContent = m.trips;
+
+      // 矩阵高亮：C 算 cSize×cSize 一块，需要 A 的前 cSize 行、B 的前 cSize 列
+      drawMiniGrid('grid-a', (r, c) => r < m.cSize, m.tone);
+      drawMiniGrid('grid-b', (r, c) => c < m.cSize, m.tone);
+      drawMiniGrid('grid-c', (r, c) => r < m.cSize && c < m.cSize, m.tone);
+
+      const ld = document.getElementById('left-desc');
+      ld.className = `p-2 rounded border leading-relaxed ${m.tone}`;
+      ld.innerHTML = m.left;
+
+      const rawTF = (D2D * m.ai) / 1000.0; // GB/s * FLOP/B = GFLOP/s -> /1000 = TFLOPS
+      const cappedTF = Math.min(PEAK_TF, rawTF);
+
+      document.getElementById('ai-val').textContent = `${m.ai} 次/字节`;
+      const aiBar = document.getElementById('ai-bar');
+      aiBar.className = `bar h-full rounded-full ${m.barCol}`;
+      aiBar.style.width = `${Math.min(100, Math.max(2, (m.ai / 128) * 100)).toFixed(1)}%`;
+
+      document.getElementById('tf-val').textContent = `${cappedTF.toFixed(2)} TF (${(cappedTF * 100 / PEAK_TF).toFixed(1)}%)`;
+      const tfBar = document.getElementById('tf-bar');
+      tfBar.className = `bar h-full rounded-full ${m.barCol}`;
+      tfBar.style.width = `${Math.min(100, Math.max(2, (cappedTF / PEAK_TF) * 100)).toFixed(1)}%`;
+
+      const rv = document.getElementById('right-verdict');
+      rv.className = `p-2 rounded border font-medium leading-snug ${m.tone}`;
+      rv.innerHTML = m.right;
+
+      document.getElementById('bottom-line').innerHTML = m.bottom;
+    }
+
+    document.querySelectorAll('.b-btn').forEach(b => b.addEventListener('click', () => {
+      curB = parseInt(b.dataset.b, 10);
+      render();
+    }));
+    render();
+  </script>
+  <script>
+    (function () {
+      var btn = document.getElementById('v-theme-btn');
+      function syncLabel() {
+        var cur = document.documentElement.getAttribute('data-theme') || 'dark';
+        if (btn) btn.textContent = cur === 'dark' ? '☀️ 切换亮色' : '🌙 切换暗色';
+      }
+      syncLabel();
+      if (btn) {
+        btn.addEventListener('click', function () {
+          var cur = document.documentElement.getAttribute('data-theme') || 'dark';
+          var next = cur === 'dark' ? 'light' : 'dark';
+          document.documentElement.setAttribute('data-theme', next);
+          try { localStorage.setItem('qwen4-sm120-theme', next); } catch (e) {}
+          syncLabel();
+          window.dispatchEvent(new Event('themechange'));
+        });
+      }
+    })();
+  </script>
+</body>
+</html>

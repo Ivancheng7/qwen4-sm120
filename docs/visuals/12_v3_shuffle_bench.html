@@ -1,0 +1,202 @@
+<!DOCTYPE html>
+<html lang="zh-CN" data-theme="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>12 · v3 Warp Shuffle 战报：SMEM/BAR 归零 + 冷热 L2 排除法 | qwen4-sm120 离线互动图解</title>
+  <script>
+    (function () {
+      try {
+        var t = localStorage.getItem('qwen4-sm120-theme') || 'dark';
+        document.documentElement.setAttribute('data-theme', t);
+      } catch (e) {
+        document.documentElement.setAttribute('data-theme', 'dark');
+      }
+    })();
+  </script>
+  <link rel="stylesheet" href="./shared_theme.css" />
+<style>
+    .tint-ok  { background: color-mix(in srgb, var(--success) 15%, transparent); border-color: var(--success); }
+    .tint-pri { background: color-mix(in srgb, var(--primary) 16%, transparent); border-color: var(--primary); }
+    .tint-war { background: color-mix(in srgb, var(--warning) 16%, transparent); border-color: var(--warning); }
+    .tint-mut { background: color-mix(in srgb, var(--muted-foreground) 8%, transparent); border-color: var(--card-border); }
+    .pill-ok  { background: color-mix(in srgb, var(--success) 18%, transparent); color: var(--success); }
+    .bar { transition: width 400ms cubic-bezier(0.22, 1, 0.36, 1); }
+  </style>
+</head>
+<body class="bg-[var(--background)] text-[var(--foreground)] antialiased m-0 p-0">
+  <nav class="v-topbar" aria-label="课程导航">
+    <div class="v-topbar-inner">
+      <div class="v-nav-group">
+        <a class="v-nav-btn" href="./index.html">← 返回课程总目录</a>
+        <a class="v-nav-btn v-nav-btn-pri" href="../../LEARNING_GRAPH.html#1.4">🕸️ 打开知识网</a>
+      </div>
+      <div class="v-crumb">
+        <span class="v-crumb-badge">12 / 22</span>
+        <span>1.4 · 第 4 课战报</span>
+      </div>
+      <div class="v-nav-group">
+        <a class="v-nav-btn" href="./11_splitk_curve_and_4pots.html" title="上一节：Split-K 甜点曲线 &amp; 左手攥 1 次 x 连炒 4 口锅">‹ 11</a>
+        <a class="v-nav-btn" href="./13_naive_gemm_roofline.html" title="下一节：孤狼 GEMM 为什么卡搬运墙 &amp; 5060 Ti 128 FLOP/B 拐点">13 ›</a>
+        <button id="v-theme-btn" type="button" class="v-nav-btn">☀️ 切换亮色</button>
+      </div>
+    </div>
+  </nav>
+  <main class="v-shell">
+    <header class="v-page-head">
+      <div class="v-page-meta">
+        <span>1.4 · 第 4 课战报</span>
+        <a class="v-crumb-badge" href="../../LEARNING_GRAPH.html#1.4" title="在知识网中定位此节点">节点 1.4</a>
+        <span class="font-mono">0 B SMEM · 0 BAR · 512×2048 121.4% cuBLASLt</span>
+      </div>
+      <h1 class="v-page-title">12 · v3 Warp Shuffle 战报：SMEM/BAR 归零 + 冷热 L2 排除法</h1>
+      <p class="v-page-sub">三形状全线追平/反超 cuBLASLt！借助 Warm L2 (+13.4%, 1022 GB/s) 与 Cold L2 对比排除法，精准锁定残余缺口给 v4。</p>
+    </header>
+
+    <section class="v-stage-card">
+<div class="py-1.5 space-y-2.5 min-w-0">
+    <!-- 唯一紧凑切换栏 -->
+    <div class="flex flex-wrap items-center justify-between gap-2 pb-2 border-b border-[var(--card-border)] text-xs">
+      <div class="flex flex-wrap items-center gap-1.5">
+        <button id="t-clean" type="button" class="px-2.5 py-1 rounded-md font-semibold border cursor-pointer">🩺 体检单与汇编大清零</button>
+        <button id="t-perf" type="button" class="px-2.5 py-1 rounded-md font-semibold border cursor-pointer">🔬 冷 L2 vs 热 L2 诚实拆解</button>
+      </div>
+      <span class="px-2.5 py-0.5 rounded-full font-bold pill-ok">🏆 全三形状追平/反超 cuBLASLt!</span>
+    </div>
+
+    <!-- ==================== 视图 ①：体检单与汇编清零 ==================== -->
+    <div id="v-clean" class="space-y-2.5 text-xs">
+      <div class="grid grid-cols-2 sm:grid-cols-4 gap-2">
+        <div class="p-2.5 rounded-lg border tint-ok text-center space-y-0.5">
+          <div class="text-[var(--muted-foreground)]">共享黑板 SMEM</div>
+          <div class="font-mono text-sm font-bold text-[var(--success)]">1024 B → 0 B</div>
+          <div class="text-[var(--muted-foreground)]">彻底砸光!</div>
+        </div>
+        <div class="p-2.5 rounded-lg border tint-ok text-center space-y-0.5">
+          <div class="text-[var(--muted-foreground)]">全班栅栏 BAR.SYNC</div>
+          <div class="font-mono text-sm font-bold text-[var(--success)]">6 条 → 0 条</div>
+          <div class="text-[var(--muted-foreground)]">0 罚站!</div>
+        </div>
+        <div class="p-2.5 rounded-lg border tint-ok text-center space-y-0.5">
+          <div class="text-[var(--muted-foreground)]">黑板读写 STS+LDS</div>
+          <div class="font-mono text-sm font-bold text-[var(--success)]">17 条 → 0 条</div>
+          <div class="text-[var(--muted-foreground)]">零绕远路!</div>
+        </div>
+        <div class="p-2.5 rounded-lg border tint-pri text-center space-y-0.5">
+          <div class="text-[var(--muted-foreground)]">交叉开关 SHFL.BFLY</div>
+          <div class="font-mono text-sm font-bold text-[var(--primary)]">0 条 → 5 条</div>
+          <div class="text-[var(--muted-foreground)]">40 regs · 0 spill</div>
+        </div>
+      </div>
+
+      <!-- 3 形状全线领先总览 -->
+      <div class="grid grid-cols-1 sm:grid-cols-3 gap-2 font-mono">
+        <div class="p-2 rounded-lg border border-[var(--card-border)] bg-[var(--content)] flex flex-col gap-0.5">
+          <span class="font-sans font-semibold">2048×2048 (主投影)</span>
+          <span class="text-sm font-bold text-[var(--success)]">341.67 GB/s (24.58 µs)</span>
+          <span class="text-[var(--muted-foreground)]">89.2% MBU · 100.1% cuBLAS</span>
+        </div>
+        <div class="p-2 rounded-lg border border-[var(--card-border)] bg-[var(--content)] flex flex-col gap-0.5">
+          <span class="font-sans font-semibold">512×2048 (MoE Gate)</span>
+          <span class="text-sm font-bold text-[var(--success)]">213.30 GB/s (9.86 µs)</span>
+          <span class="text-[var(--muted-foreground)]">55.7% MBU · 121.4% cuBLAS!</span>
+        </div>
+        <div class="p-2 rounded-lg border border-[var(--card-border)] bg-[var(--content)] flex flex-col gap-0.5">
+          <span class="font-sans font-semibold">2048×512 (MoE Down)</span>
+          <span class="text-sm font-bold text-[var(--success)]">212.61 GB/s (9.89 µs)</span>
+          <span class="text-[var(--muted-foreground)]">55.5% MBU · 102.9% cuBLAS!</span>
+        </div>
+      </div>
+
+      <div class="pt-2 border-t border-[var(--card-border)] leading-relaxed">
+        <span class="font-semibold text-[var(--success)]">结构完美瘦身：</span>
+        <code>v3</code> 与 <code>v2</code> 精度误差 <strong>0.000000（逐位一致）</strong>，体检单黑板与栅栏全部归零！点右上角切到 <strong>「🔬 冷 L2 vs 热 L2 诚实拆解」</strong> 看一个超反直觉的科学发现！
+      </div>
+    </div>
+
+    <!-- ==================== 视图 ②：冷 L2 vs 热 L2 诚实拆解 ==================== -->
+    <div id="v-perf" class="hidden space-y-2.5 text-xs">
+      <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+        <!-- 左：热 L2 实测（剥离大仓库，放大规约真本事） -->
+        <div class="p-2.5 rounded-lg border tint-pri space-y-2">
+          <div class="font-bold text-[var(--primary)]">⚡ 热 L2（不含仓库延迟）：规约提速阶梯极清晰！</div>
+          <div class="space-y-1.5 font-mono">
+            <div>
+              <div class="flex justify-between"><span>2048×2048 (8步循环)</span><span class="font-bold text-[var(--success)]">5.50→5.36 µs (+2.7%)</span></div>
+              <div class="h-2 rounded-full bg-[var(--card)] overflow-hidden mt-0.5"><div class="bar h-full bg-[var(--primary)]" style="width:20%"></div></div>
+            </div>
+            <div>
+              <div class="flex justify-between"><span>512×2048 (8步循环)</span><span class="font-bold text-[var(--success)]">2.44→2.29 µs (+6.5%)</span></div>
+              <div class="h-2 rounded-full bg-[var(--card)] overflow-hidden mt-0.5"><div class="bar h-full bg-[var(--primary)]" style="width:48%"></div></div>
+            </div>
+            <div>
+              <div class="flex justify-between"><span>2048×512 (仅2步!)</span><span class="font-bold text-[var(--success)]">2.33→2.06 µs (+13.4%!)</span></div>
+              <div class="h-2 rounded-full bg-[var(--card)] overflow-hidden mt-0.5"><div class="bar h-full bg-[var(--success)]" style="width:100%"></div></div>
+            </div>
+          </div>
+          <div class="text-[var(--muted-foreground)]">砸掉黑板实实在在省出 <strong>0.14 ~ 0.27 µs</strong>，短活 <code>2048×512</code> 热 L2 冲破 <strong>1022 GB/s</strong>！</div>
+        </div>
+
+        <!-- 右：冷 L2 诚实账本（精准定位下节课 v4！） -->
+        <div class="p-2.5 rounded-lg border tint-war space-y-2">
+          <div class="font-bold text-[var(--warning)]">🧊 冷 L2（真实搬大仓库）：为啥只快了 0%~3%？</div>
+          <div class="space-y-1.5 leading-relaxed">
+            <div>• <strong>2048×2048</strong>：<code>24.58 µs</code> 已撞上显存天花板（89.2%），省的 0.14 µs 只占 0.5%，被搬货时间彻底盖住。</div>
+            <div>• <strong>512×2048 &amp; 2048×512</strong>：省了 0.27 µs 掉进 <code>9.9 µs</code>，离理想极限 <code>5.5 µs</code> 还差整整 <strong>4.4 µs</strong>！</div>
+          </div>
+          <div class="p-1.5 rounded bg-[var(--card)] border border-[var(--card-border)] font-semibold text-[var(--foreground)]">
+            🎯 科学排除法破案：黑板只占 0.27 µs，剩下 4.4 µs 缺口 100% 就在刚预习的 <strong>v4 Split-K + 多行复用</strong>！
+          </div>
+        </div>
+      </div>
+
+      <div class="pt-2 border-t border-[var(--card-border)] leading-relaxed">
+        <span class="font-semibold text-[var(--primary)]">这就是做真实验的爽感：</span>
+        如果盲信教程以为“Shuffle 能让冷 L2 翻倍”就会被骗；用冷/热 L2 双镜一照，既实锤了砸黑板真省了 <strong>13.4%</strong> 规约耗时，又用排除法把最后那 <strong>4.4 µs</strong> 精准锁定到下节课 <strong>1.5 v4</strong>！
+      </div>
+    </div>
+  </div>
+    </section>
+
+    <footer class="v-pager">
+      <a class="v-pager-link" href="./11_splitk_curve_and_4pots.html">← 上一节：11 · Split-K 甜点曲线 &amp; 左手攥 1 次 x…</a>
+      <a class="v-pager-link" href="./index.html">📚 全部 22 个互动图解</a>
+      <a class="v-pager-link" href="./13_naive_gemm_roofline.html">下一节：13 · 孤狼 GEMM 为什么卡搬运墙 &amp; 5060 T… →</a>
+    </footer>
+  </main>
+<script>
+    let mode = 'clean';
+    function render() {
+      const bc = document.getElementById('t-clean');
+      const bp = document.getElementById('t-perf');
+      bc.className = 'px-2.5 py-1 rounded-md font-semibold border cursor-pointer ' + (mode === 'clean' ? 'bg-[var(--primary)] text-[var(--primary-foreground)] border-[var(--primary)]' : 'border-[var(--border)] text-[var(--muted-foreground)]');
+      bp.className = 'px-2.5 py-1 rounded-md font-semibold border cursor-pointer ' + (mode === 'perf' ? 'bg-[var(--primary)] text-[var(--primary-foreground)] border-[var(--primary)]' : 'border-[var(--border)] text-[var(--muted-foreground)]');
+      document.getElementById('v-clean').classList.toggle('hidden', mode !== 'clean');
+      document.getElementById('v-perf').classList.toggle('hidden', mode !== 'perf');
+    }
+    document.getElementById('t-clean').onclick = () => { mode = 'clean'; render(); };
+    document.getElementById('t-perf').onclick = () => { mode = 'perf'; render(); };
+    render();
+  </script>
+  <script>
+    (function () {
+      var btn = document.getElementById('v-theme-btn');
+      function syncLabel() {
+        var cur = document.documentElement.getAttribute('data-theme') || 'dark';
+        if (btn) btn.textContent = cur === 'dark' ? '☀️ 切换亮色' : '🌙 切换暗色';
+      }
+      syncLabel();
+      if (btn) {
+        btn.addEventListener('click', function () {
+          var cur = document.documentElement.getAttribute('data-theme') || 'dark';
+          var next = cur === 'dark' ? 'light' : 'dark';
+          document.documentElement.setAttribute('data-theme', next);
+          try { localStorage.setItem('qwen4-sm120-theme', next); } catch (e) {}
+          syncLabel();
+          window.dispatchEvent(new Event('themechange'));
+        });
+      }
+    })();
+  </script>
+</body>
+</html>

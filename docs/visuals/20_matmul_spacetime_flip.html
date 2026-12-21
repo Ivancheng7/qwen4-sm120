@@ -1,0 +1,240 @@
+<!DOCTYPE html>
+<html lang="zh-CN" data-theme="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>20 · 矩阵乘法时空翻转：学校单人全程 vs GPU 并行第 k 拍 | qwen4-sm120 离线互动图解</title>
+  <script>
+    (function () {
+      try {
+        var t = localStorage.getItem('qwen4-sm120-theme') || 'dark';
+        document.documentElement.setAttribute('data-theme', t);
+      } catch (e) {
+        document.documentElement.setAttribute('data-theme', 'dark');
+      }
+    })();
+  </script>
+  <link rel="stylesheet" href="./shared_theme.css" />
+<style>
+    .tint-ok  { background: color-mix(in srgb, var(--success) 16%, transparent); border-color: var(--success); }
+    .tint-pri { background: color-mix(in srgb, var(--primary) 16%, transparent); border-color: var(--primary); }
+    .tint-war { background: color-mix(in srgb, var(--warning) 18%, transparent); border-color: var(--warning); }
+    .tint-err { background: color-mix(in srgb, var(--error) 16%, transparent); border-color: var(--error); }
+    .tint-mut { background: color-mix(in srgb, var(--muted-foreground) 8%, transparent); border-color: var(--card-border); }
+    .smooth { transition: all 200ms ease; }
+  </style>
+</head>
+<body class="bg-[var(--background)] text-[var(--foreground)] antialiased m-0 p-0">
+  <nav class="v-topbar" aria-label="课程导航">
+    <div class="v-topbar-inner">
+      <div class="v-nav-group">
+        <a class="v-nav-btn" href="./index.html">← 返回课程总目录</a>
+        <a class="v-nav-btn v-nav-btn-pri" href="../../LEARNING_GRAPH.html#SPACETIME">🕸️ 打开知识网</a>
+      </div>
+      <div class="v-crumb">
+        <span class="v-crumb-badge">20 / 22</span>
+        <span>💡 时空翻转 · 外积视角</span>
+      </div>
+      <div class="v-nav-group">
+        <a class="v-nav-btn" href="./19_bank_4_drawers.html" title="上一节：2.4 物理深抽屉柜直觉视图：为什么 4 只手会抢 1 个抽屉">‹ 19</a>
+        <a class="v-nav-btn" href="./21_v5_lowbit_finale_bench.html" title="下一节：第 1 关压轴 v5 战报：2.70 µs 反超 QuACK / 399.4 GB/s">21 ›</a>
+        <button id="v-theme-btn" type="button" class="v-nav-btn">☀️ 切换亮色</button>
+      </div>
+    </div>
+  </nav>
+  <main class="v-shell">
+    <header class="v-page-head">
+      <div class="v-page-meta">
+        <span>💡 时空翻转 · 外积视角</span>
+        <a class="v-crumb-badge" href="../../LEARNING_GRAPH.html#SPACETIME" title="在知识网中定位此节点">节点 SPACETIME</a><a class="v-crumb-badge" href="../../LEARNING_GRAPH.html#2.1" title="在知识网中定位此节点">节点 2.1</a><a class="v-crumb-badge" href="../../LEARNING_GRAPH.html#2.3" title="在知识网中定位此节点">节点 2.3</a><a class="v-crumb-badge" href="../../LEARNING_GRAPH.html#2.4" title="在知识网中定位此节点">节点 2.4</a>
+        <span class="font-mono">总算力严格 2N³ 不变 · 搬运次数骤降 B 倍</span>
+      </div>
+      <h1 class="v-page-title">20 · 矩阵乘法时空翻转：学校单人全程 vs GPU 并行第 k 拍</h1>
+      <p class="v-page-sub">把学校手算（A 横 × B 竖）切换为 GPU 定格第 k 拍（A 竖 × B 横）：证明总算力 2N³ 不变、省的是搬运，且揭示为何读 A 撞抽屉！</p>
+    </header>
+
+    <section class="v-stage-card">
+<div class="py-1.5 space-y-2.5 min-w-0">
+    <!-- 唯一紧凑控制栏 -->
+    <div class="flex flex-wrap items-center justify-between gap-2 pb-2 border-b border-[var(--card-border)] text-xs">
+      <div class="flex flex-wrap items-center gap-1.5">
+        <button id="m-school" type="button" class="px-2.5 py-1 rounded-md font-semibold border cursor-pointer">① 你脑子里的（盯 1 个格子 C[2,1]）</button>
+        <button id="m-gpu"    type="button" class="px-2.5 py-1 rounded-md font-semibold border cursor-pointer">② GPU 并行（16 人定格同 1 拍！）</button>
+        <button id="btn-k"    type="button" class="px-2 py-1 rounded-md border border-[var(--border)] bg-[var(--secondary)] text-[var(--secondary-foreground)] cursor-pointer">下一拍 k ▶</button>
+        <button id="btn-auto" type="button" class="px-2 py-1 rounded-md border border-[var(--border)] bg-[var(--secondary)] text-[var(--secondary-foreground)] cursor-pointer">暂停</button>
+      </div>
+      <span id="k-pill" class="px-2 py-0.5 rounded-full font-mono font-bold tint-pri border text-[var(--primary)]"></span>
+    </div>
+
+    <!-- 中央：A × B = C 动态同步高亮 -->
+    <div class="p-3 rounded-lg border border-[var(--card-border)] bg-[var(--content)] space-y-2.5">
+      <div class="flex flex-wrap items-center justify-around gap-3">
+        <!-- 矩阵 A -->
+        <div class="space-y-1 text-center">
+          <div id="lbl-a" class="text-xs font-semibold"></div>
+          <div id="mat-a" class="grid grid-cols-4 gap-1 font-mono text-xs"></div>
+        </div>
+
+        <span class="text-lg font-bold text-[var(--muted-foreground)]">×</span>
+
+        <!-- 矩阵 B -->
+        <div class="space-y-1 text-center">
+          <div id="lbl-b" class="text-xs font-semibold"></div>
+          <div id="mat-b" class="grid grid-cols-4 gap-1 font-mono text-xs"></div>
+        </div>
+
+        <span class="text-lg font-bold text-[var(--muted-foreground)]">=</span>
+
+        <!-- 矩阵 C -->
+        <div class="space-y-1 text-center">
+          <div id="lbl-c" class="text-xs font-semibold"></div>
+          <div id="mat-c" class="grid grid-cols-4 gap-1 font-mono text-xs"></div>
+        </div>
+      </div>
+
+      <!-- 实时算式条（证明两种视角算的是 100% 同一个公式！） -->
+      <div id="eq-bar" class="p-2 rounded border text-xs font-mono text-center"></div>
+    </div>
+
+    <!-- 底部一句话破案 -->
+    <div id="explain-foot" class="pt-2 border-t border-[var(--card-border)] text-xs leading-relaxed"></div>
+  </div>
+    </section>
+
+    <footer class="v-pager">
+      <a class="v-pager-link" href="./19_bank_4_drawers.html">← 上一节：19 · 2.4 物理深抽屉柜直觉视图：为什么 4 只手会…</a>
+      <a class="v-pager-link" href="./index.html">📚 全部 22 个互动图解</a>
+      <a class="v-pager-link" href="./21_v5_lowbit_finale_bench.html">下一节：21 · 第 1 关压轴 v5 战报：2.70 µs 反超… →</a>
+    </footer>
+  </main>
+<script>
+    let mode = 'gpu'; // 先默认展示 'school' 还是 'gpu'？从 'school' 起步最亲切，点一下切 'gpu' 瞬间顿悟！
+    mode = 'school';
+    let k = 1;
+    let playing = true;
+    let timer = null;
+
+    // 固定聚焦格 C[2, 1] 方便对照！
+    const FOCUS_R = 2, FOCUS_C = 1;
+
+    function render() {
+      const bS = document.getElementById('m-school');
+      const bG = document.getElementById('m-gpu');
+      bS.className = 'px-2.5 py-1 rounded-md font-semibold border cursor-pointer ' + (mode === 'school' ? 'bg-[var(--primary)] text-[var(--primary-foreground)] border-[var(--primary)]' : 'border-[var(--border)] text-[var(--muted-foreground)]');
+      bG.className = 'px-2.5 py-1 rounded-md font-semibold border cursor-pointer ' + (mode === 'gpu' ? 'bg-[var(--primary)] text-[var(--primary-foreground)] border-[var(--primary)]' : 'border-[var(--border)] text-[var(--muted-foreground)]');
+      document.getElementById('btn-auto').textContent = playing ? '暂停' : '自动播';
+      document.getElementById('k-pill').textContent = `当前第 k = ${k} 拍`;
+
+      const matA = document.getElementById('mat-a');
+      const matB = document.getElementById('mat-b');
+      const matC = document.getElementById('mat-c');
+      matA.innerHTML = ''; matB.innerHTML = ''; matC.innerHTML = '';
+
+      if (mode === 'school') {
+        document.getElementById('lbl-a').innerHTML = '矩阵 A <span class="text-[var(--primary)]">(横走第2行)</span>';
+        document.getElementById('lbl-b').innerHTML = '矩阵 B <span class="text-[var(--success)]">(竖走第1列)</span>';
+        document.getElementById('lbl-c').innerHTML = '结果 C <span class="text-[var(--warning)]">(只算 C21)</span>';
+      } else {
+        document.getElementById('lbl-a').innerHTML = `矩阵 A <span class="text-[var(--error)] font-bold">(同1拍拿整条第${k}竖列!)</span>`;
+        document.getElementById('lbl-b').innerHTML = `矩阵 B <span class="text-[var(--success)] font-bold">(同1拍拿整条第${k}横行!)</span>`;
+        document.getElementById('lbl-c').innerHTML = '结果 C <span class="text-[var(--warning)]">(16人同时算!)</span>';
+      }
+
+      for (let r = 0; r < 4; r++) {
+        for (let c = 0; c < 4; c++) {
+          // A cell
+          const ca = document.createElement('div');
+          const aIsFocusNow = (r === FOCUS_R && c === k);
+          let aCls = 'tint-mut text-[var(--muted-foreground)] opacity-55';
+          if (mode === 'school') {
+            if (aIsFocusNow) aCls = 'bg-[var(--primary)] text-[var(--primary-foreground)] border-[var(--primary)] font-bold scale-105';
+            else if (r === FOCUS_R) aCls = 'tint-pri text-[var(--primary)] font-semibold';
+          } else {
+            if (aIsFocusNow) aCls = 'bg-[var(--error)] text-[var(--primary-foreground)] border-[var(--error)] font-bold scale-105';
+            else if (c === k) aCls = 'tint-err text-[var(--error)] font-bold';
+          }
+          ca.className = `smooth w-9 h-7 rounded border flex items-center justify-center ${aCls}`;
+          ca.textContent = `A${r}${c}`;
+          matA.appendChild(ca);
+
+          // B cell
+          const cb = document.createElement('div');
+          const bIsFocusNow = (r === k && c === FOCUS_C);
+          let bCls = 'tint-mut text-[var(--muted-foreground)] opacity-55';
+          if (mode === 'school') {
+            if (bIsFocusNow) bCls = 'bg-[var(--success)] text-[var(--primary-foreground)] border-[var(--success)] font-bold scale-105';
+            else if (c === FOCUS_C) bCls = 'tint-ok text-[var(--success)] font-semibold';
+          } else {
+            if (bIsFocusNow) bCls = 'bg-[var(--success)] text-[var(--primary-foreground)] border-[var(--success)] font-bold scale-105';
+            else if (r === k) bCls = 'tint-ok text-[var(--success)] font-bold';
+          }
+          cb.className = `smooth w-9 h-7 rounded border flex items-center justify-center ${bCls}`;
+          cb.textContent = `B${r}${c}`;
+          matB.appendChild(cb);
+
+          // C cell
+          const cc = document.createElement('div');
+          const isFocusC = (r === FOCUS_R && c === FOCUS_C);
+          let cCls = 'tint-mut text-[var(--muted-foreground)] opacity-55';
+          if (mode === 'school') {
+            if (isFocusC) cCls = 'tint-war text-[var(--warning)] font-bold scale-105';
+          } else {
+            if (isFocusC) cCls = 'bg-[var(--warning)] text-[var(--primary-foreground)] border-[var(--warning)] font-bold scale-105';
+            else cCls = 'tint-war text-[var(--warning)]';
+          }
+          cc.className = `smooth w-9 h-7 rounded border flex items-center justify-center ${cCls}`;
+          cc.textContent = isFocusC ? '★C21' : `C${r}${c}`;
+          matC.appendChild(cc);
+        }
+      }
+
+      const eq = document.getElementById('eq-bar');
+      const foot = document.getElementById('explain-foot');
+      if (mode === 'school') {
+        eq.className = 'p-2 rounded border tint-pri text-xs font-mono text-center';
+        eq.innerHTML = `只看 <strong>★C21</strong>：A20·B01 + A21·B11 + A22·B21 + A23·B31 （此刻第 k=${k} 拍正算：<strong>A2${k} × B${k}1</strong>）`;
+        foot.innerHTML =
+          '<span class="font-semibold text-[var(--primary)]">这就是你脑子里的矩阵乘法（100% 没错！）：</span>只盯 <strong>1 个格子 C21</strong> 随时间走，确实是 <strong>A 横着走一行 × B 竖着走一列</strong>！<br/>现在点上面 <strong>「② GPU 并行（16 人定格同 1 拍！）」</strong>，看看 16 个格子<strong>同一秒一起算第 k 拍</strong>时，发生了什么神奇的“横竖翻转”！';
+      } else {
+        eq.className = 'p-2 rounded border tint-err text-xs font-mono text-center';
+        eq.innerHTML = `全班 16 人同在 k=${k} 拍：★C21 照样算 <strong>A2${k}×B${k}1</strong>，但所有人合起来这一秒拿的是 <strong>A 的整条第${k}竖列 [A0${k},A1${k},A2${k},A3${k}]</strong> × <strong>B 的整条第${k}横行</strong>！`;
+        foot.innerHTML =
+          '<span class="font-semibold text-[var(--error)]">🤯 叮！这就是时空翻转真相：</span><strong>公式一字没变！</strong>① 盯<strong>1个人看全程</strong>：A 是横的、B 是竖的；② 盯<strong>所有人看同1秒</strong>：所有行的人一起走到第 k 列，所以大家同一秒从 A 里拿的是<strong>一竖列</strong>（会撞抽屉！必须用 Swizzle！），从 B 里拿的反而是一横行！';
+      }
+    }
+
+    function restart() {
+      if (timer) clearInterval(timer);
+      if (playing) timer = setInterval(() => { k = (k + 1) % 4; render(); }, 1300);
+    }
+
+    document.getElementById('m-school').onclick = () => { mode = 'school'; render(); };
+    document.getElementById('m-gpu').onclick    = () => { mode = 'gpu'; render(); };
+    document.getElementById('btn-k').onclick    = () => { k = (k + 1) % 4; render(); };
+    document.getElementById('btn-auto').onclick = () => { playing = !playing; render(); restart(); };
+
+    render();
+    restart();
+  </script>
+  <script>
+    (function () {
+      var btn = document.getElementById('v-theme-btn');
+      function syncLabel() {
+        var cur = document.documentElement.getAttribute('data-theme') || 'dark';
+        if (btn) btn.textContent = cur === 'dark' ? '☀️ 切换亮色' : '🌙 切换暗色';
+      }
+      syncLabel();
+      if (btn) {
+        btn.addEventListener('click', function () {
+          var cur = document.documentElement.getAttribute('data-theme') || 'dark';
+          var next = cur === 'dark' ? 'light' : 'dark';
+          document.documentElement.setAttribute('data-theme', next);
+          try { localStorage.setItem('qwen4-sm120-theme', next); } catch (e) {}
+          syncLabel();
+          window.dispatchEvent(new Event('themechange'));
+        });
+      }
+    })();
+  </script>
+</body>
+</html>

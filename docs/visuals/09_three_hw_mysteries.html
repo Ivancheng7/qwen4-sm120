@@ -1,0 +1,366 @@
+<!DOCTYPE html>
+<html lang="zh-CN" data-theme="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>09 · 硬件三连问：128-bit 满口径 / SM 交叉开关 / 栅栏罚站 | qwen4-sm120 离线互动图解</title>
+  <script>
+    (function () {
+      try {
+        var t = localStorage.getItem('qwen4-sm120-theme') || 'dark';
+        document.documentElement.setAttribute('data-theme', t);
+      } catch (e) {
+        document.documentElement.setAttribute('data-theme', 'dark');
+      }
+    })();
+  </script>
+  <link rel="stylesheet" href="./shared_theme.css" />
+<style>
+    .tint-ok  { background: color-mix(in srgb, var(--success) 15%, transparent); border-color: var(--success); }
+    .tint-pri { background: color-mix(in srgb, var(--primary) 16%, transparent); border-color: var(--primary); }
+    .tint-war { background: color-mix(in srgb, var(--warning) 16%, transparent); border-color: var(--warning); }
+    .tint-err { background: color-mix(in srgb, var(--error) 15%, transparent); border-color: var(--error); }
+    .tint-mut { background: color-mix(in srgb, var(--muted-foreground) 8%, transparent); border-color: var(--card-border); }
+    .smooth { transition: all 220ms ease; }
+  </style>
+</head>
+<body class="bg-[var(--background)] text-[var(--foreground)] antialiased m-0 p-0">
+  <nav class="v-topbar" aria-label="课程导航">
+    <div class="v-topbar-inner">
+      <div class="v-nav-group">
+        <a class="v-nav-btn" href="./index.html">← 返回课程总目录</a>
+        <a class="v-nav-btn v-nav-btn-pri" href="../../LEARNING_GRAPH.html#LDG128">🕸️ 打开知识网</a>
+      </div>
+      <div class="v-crumb">
+        <span class="v-crumb-badge">09 / 22</span>
+        <span>💡 硬件深挖 · 三连问</span>
+      </div>
+      <div class="v-nav-group">
+        <a class="v-nav-btn" href="./08_v2_vec128_bench.html" title="上一节：v2 128-bit 向量化战报：首次 107.7% 反超 cuBLASLt">‹ 08</a>
+        <a class="v-nav-btn" href="./10_splitk_and_multirow_concept.html" title="下一节：1.5 预习：Split-K 切段唤醒 SM &amp; 多行复用">10 ›</a>
+        <button id="v-theme-btn" type="button" class="v-nav-btn">☀️ 切换亮色</button>
+      </div>
+    </div>
+  </nav>
+  <main class="v-shell">
+    <header class="v-page-head">
+      <div class="v-page-meta">
+        <span>💡 硬件深挖 · 三连问</span>
+        <a class="v-crumb-badge" href="../../LEARNING_GRAPH.html#LDG128" title="在知识网中定位此节点">节点 LDG128</a><a class="v-crumb-badge" href="../../LEARNING_GRAPH.html#XBAR" title="在知识网中定位此节点">节点 XBAR</a><a class="v-crumb-badge" href="../../LEARNING_GRAPH.html#1.3" title="在知识网中定位此节点">节点 1.3</a><a class="v-crumb-badge" href="../../LEARNING_GRAPH.html#1.4" title="在知识网中定位此节点">节点 1.4</a>
+        <span class="font-mono">LDG.E.128 封顶 · 32×32 交叉开关 · 7 等 1 罚站</span>
+      </div>
+      <h1 class="v-page-title">09 · 硬件三连问：128-bit 满口径 / SM 交叉开关 / 栅栏罚站</h1>
+      <p class="v-page-sub">三个可切换互动实验：点选不同位宽铲子看为何封顶 128-bit、SVG 透视 SM 交叉开关总机、动画赛跑看懂栅栏等最慢。</p>
+    </header>
+
+    <section class="v-stage-card">
+<div class="py-1.5 space-y-2.5 min-w-0">
+    <!-- 单行三问切换栏 -->
+    <div class="flex flex-wrap items-center justify-between gap-2 pb-2 border-b border-[var(--card-border)] text-xs">
+      <div class="flex flex-wrap items-center gap-1.5">
+        <button data-q="q1" class="q-btn px-2.5 py-1 rounded-md font-semibold border cursor-pointer">① 为啥偏偏是 128-bit (8颗)?</button>
+        <button data-q="q2" class="q-btn px-2.5 py-1 rounded-md font-semibold border cursor-pointer">② 口袋间的数据线长啥样?</button>
+        <button data-q="q3" class="q-btn px-2.5 py-1 rounded-md font-semibold border cursor-pointer">③ 啥叫“等最慢的”?</button>
+      </div>
+      <span id="q-tag" class="font-mono text-[var(--muted-foreground)]">点上面 3 个问题切换互动</span>
+    </div>
+
+    <!-- ==================== Q1: 为什么是 128-bit (8 颗糖) ==================== -->
+    <div id="view-q1" class="q-view space-y-2.5 text-xs">
+      <div class="flex flex-wrap items-center justify-between gap-2">
+        <span class="font-semibold">点选 GPU 硬件铲子口径（每个 BF16 数字 = 16 bit = 2 字节）：</span>
+        <div class="flex flex-wrap gap-1">
+          <button data-bits="16"  class="b-btn px-2 py-0.5 rounded border cursor-pointer">16-bit (1颗)</button>
+          <button data-bits="32"  class="b-btn px-2 py-0.5 rounded border cursor-pointer">32-bit (2颗)</button>
+          <button data-bits="64"  class="b-btn px-2 py-0.5 rounded border cursor-pointer">64-bit (4颗)</button>
+          <button data-bits="128" class="b-btn px-2 py-0.5 rounded border cursor-pointer">128-bit (8颗·封顶!)</button>
+          <button data-bits="256" class="b-btn px-2 py-0.5 rounded border cursor-pointer">256-bit (16颗?)</button>
+        </div>
+      </div>
+
+      <div class="grid grid-cols-1 sm:grid-cols-12 gap-2.5 items-stretch">
+        <!-- 铲子装糖示意 -->
+        <div class="sm:col-span-7 p-2.5 rounded-lg border border-[var(--card-border)] bg-[var(--content)] space-y-2">
+          <div class="flex items-center justify-between">
+            <span id="q1-inst" class="font-mono font-bold"></span>
+            <span id="q1-regs" class="font-mono text-[var(--muted-foreground)]"></span>
+          </div>
+          <div id="q1-candies" class="grid grid-cols-8 gap-1"></div>
+          <div id="q1-warp-span" class="text-[var(--muted-foreground)]"></div>
+        </div>
+        <!-- 硬件原因卡 -->
+        <div id="q1-card" class="sm:col-span-5 p-2.5 rounded-lg border leading-relaxed flex flex-col justify-center"></div>
+      </div>
+    </div>
+
+    <!-- ==================== Q2: 口袋之间的数据线（硬件交叉开关） ==================== -->
+    <div id="view-q2" class="q-view hidden space-y-2.5 text-xs">
+      <div class="flex flex-wrap items-center justify-between gap-2">
+        <span class="font-semibold">SM 内部硬件真相：32 个核心之间直接焊了「交叉开关总机（Shuffle Unit）」</span>
+        <div class="flex gap-1.5">
+          <button id="q2-sw-shfl" type="button" class="px-2.5 py-0.5 rounded border font-semibold cursor-pointer">⚡ 走交叉开关（Warp Shuffle）</button>
+          <button id="q2-sw-smem" type="button" class="px-2.5 py-0.5 rounded border font-semibold cursor-pointer">🐢 绕远路写共享黑板</button>
+        </div>
+      </div>
+
+      <!-- 极简 SVG 硬件连线图 -->
+      <div class="p-2 rounded-lg border border-[var(--card-border)] bg-[var(--content)]">
+        <svg id="q2-svg" viewBox="0 0 600 155" class="w-full h-auto" style="max-height:175px"></svg>
+      </div>
+
+      <div id="q2-note" class="p-2 rounded-lg border leading-relaxed"></div>
+    </div>
+
+    <!-- ==================== Q3: 什么叫“等最慢的”（8 个小队赛跑） ==================== -->
+    <div id="view-q3" class="q-view hidden space-y-2.5 text-xs">
+      <div class="flex flex-wrap items-center justify-between gap-2">
+        <span class="font-semibold">同 1 个工队里的 8 个小队各算各的行（Warp 7 倒霉碰上显存堵车）：</span>
+        <div class="flex gap-1.5">
+          <button id="q3-bar" type="button" class="px-2.5 py-0.5 rounded border font-semibold cursor-pointer">🚧 抄黑板 (__syncthreads 罚站)</button>
+          <button id="q3-free" type="button" class="px-2.5 py-0.5 rounded border font-semibold cursor-pointer">🚀 Warp Shuffle 各走各的</button>
+          <button id="q3-go" type="button" class="px-2.5 py-0.5 rounded bg-[var(--primary)] text-[var(--primary-foreground)] font-semibold cursor-pointer">▶ 重跑比赛</button>
+        </div>
+      </div>
+
+      <div id="q3-tracks" class="p-2.5 rounded-lg border border-[var(--card-border)] bg-[var(--content)] space-y-1.5"></div>
+      <div id="q3-note" class="p-2 rounded-lg border leading-relaxed"></div>
+    </div>
+  </div>
+    </section>
+
+    <footer class="v-pager">
+      <a class="v-pager-link" href="./08_v2_vec128_bench.html">← 上一节：08 · v2 128-bit 向量化战报：首次 107.…</a>
+      <a class="v-pager-link" href="./index.html">📚 全部 22 个互动图解</a>
+      <a class="v-pager-link" href="./10_splitk_and_multirow_concept.html">下一节：10 · 1.5 预习：Split-K 切段唤醒 SM &amp;… →</a>
+    </footer>
+  </main>
+<script>
+    // ---------- Tabs ----------
+    let curQ = 'q1';
+    function setQ(q) {
+      curQ = q;
+      document.querySelectorAll('.q-btn').forEach(b => {
+        const on = b.dataset.q === q;
+        b.className = 'q-btn px-2.5 py-1 rounded-md font-semibold border cursor-pointer ' + (
+          on ? 'bg-[var(--primary)] text-[var(--primary-foreground)] border-[var(--primary)]'
+             : 'border-[var(--border)] text-[var(--muted-foreground)]'
+        );
+      });
+      document.querySelectorAll('.q-view').forEach(v => v.classList.toggle('hidden', v.id !== `view-${q}`));
+      if (q === 'q2') drawQ2();
+      if (q === 'q3') startQ3();
+    }
+    document.querySelectorAll('.q-btn').forEach(b => b.addEventListener('click', () => setQ(b.dataset.q)));
+
+    // ---------- Q1: 128-bit ----------
+    const BITS = {
+      16:  { n: 1, inst: 'LDG.E.U16 (2 字节)', regs: '占 1 个口袋', span: '整队 32 人 1 次只拉 64 B · K=2048 要发 128 条指令', tone: 'tint-war',
+             txt: '<strong>这就是 v1：</strong>每次只捡 1 颗糖，弯腰 128 次，光发“弯腰”口令就累得够呛！' },
+      32:  { n: 2, inst: 'LDG.E.32 (4 字节 · bf16x2)', regs: '占 1 个口袋', span: '整队 32 人 1 次拉 128 B · 要发 64 条指令', tone: 'tint-mut',
+             txt: '比 16-bit 好一倍，1 个 32-bit 寄存器刚好塞 2 颗 BF16，但还没用到硬件单条指令的最大口径！' },
+      64:  { n: 4, inst: 'LDG.E.64 (8 字节 · uint2)', regs: '占 2 个口袋', span: '整队 32 人 1 次拉 256 B · 要发 32 条指令', tone: 'tint-pri',
+             txt: '一次捞 4 颗糖，已经很快，但 GPU 硬件的普通加载管道最大宽度是 128-bit，还能再翻一倍！' },
+      128: { n: 8, inst: 'LDG.E.128 (16 字节 · uint4) ★ 硬件满口径', regs: '占 4 个口袋 (x,y,z,w)', span: '整队 32 人 1 条指令拉 512 B · 仅发 16 条指令 (↓8×!)', tone: 'tint-ok',
+             txt: '<strong>这就是为什么偏偏是 128-bit（8颗）：</strong>① 普通 <code>LDG</code> 硬件电路单条指令<strong>最大就支持 128-bit (16B)</strong>；② 每个 BF16 占 16-bit，<code>128 ÷ 16 = 8 颗</code>！换成以后 4-bit 的 NVFP4，同样 128-bit 一把就能抓 <strong>32 颗</strong>！' },
+      256: { n: 16, inst: '❌ 硬件没有 LDG.E.256 这条指令！', regs: '会拆成 2 条 128-bit + 占 8 口袋', span: '强行塞 16 颗不会更省指令，反而口袋压力暴增容易 spill！', tone: 'tint-err',
+             txt: '<strong>为什么不抓 256-bit？</strong> NVIDIA 线程级加载指令在 128-bit 就封顶了，没有 256-bit 铲子！（以后第 2 关真要搬一整块砖，得请专职搬运引擎 <strong>TMA</strong> 整块搬，不靠普通线程伸手！）' }
+    };
+    let curBits = 128;
+    function renderQ1() {
+      const d = BITS[curBits];
+      document.querySelectorAll('.b-btn').forEach(b => {
+        const on = parseInt(b.dataset.bits, 10) === curBits;
+        b.className = 'b-btn px-2 py-0.5 rounded border cursor-pointer ' + (
+          on ? 'bg-[var(--primary)] text-[var(--primary-foreground)] border-[var(--primary)] font-bold'
+             : 'border-[var(--border)] text-[var(--muted-foreground)]'
+        );
+      });
+      document.getElementById('q1-inst').textContent = d.inst;
+      document.getElementById('q1-regs').textContent = d.regs;
+      document.getElementById('q1-warp-span').textContent = d.span;
+
+      const box = document.getElementById('q1-candies');
+      box.innerHTML = '';
+      for (let i = 0; i < 8; i++) {
+        const active = i < Math.min(8, d.n);
+        const c = document.createElement('div');
+        c.className = 'smooth h-7 rounded border flex items-center justify-center font-mono font-bold ' + (
+          curBits === 256 ? 'tint-err text-[var(--error)]' :
+          active ? (curBits === 128 ? 'tint-ok text-[var(--success)]' : 'tint-pri text-[var(--primary)]') :
+                   'tint-mut text-[var(--muted-foreground)] opacity-45'
+        );
+        c.textContent = curBits === 256 ? '拆!' : (active ? `糖${i + 1}` : '空');
+        box.appendChild(c);
+      }
+      const card = document.getElementById('q1-card');
+      card.className = `sm:col-span-5 p-2.5 rounded-lg border leading-relaxed flex flex-col justify-center ${d.tone}`;
+      card.innerHTML = d.txt;
+    }
+    document.querySelectorAll('.b-btn').forEach(b => b.addEventListener('click', () => { curBits = parseInt(b.dataset.bits, 10); renderQ1(); }));
+    renderQ1();
+
+    // ---------- Q2: Crossbar SVG ----------
+    let q2Mode = 'shfl';
+    function getVar(k) { return getComputedStyle(document.documentElement).getPropertyValue(k).trim(); }
+    function drawQ2() {
+      const bSh = document.getElementById('q2-sw-shfl');
+      const bSm = document.getElementById('q2-sw-smem');
+      bSh.className = 'px-2.5 py-0.5 rounded border font-semibold cursor-pointer ' + (q2Mode === 'shfl' ? 'bg-[var(--primary)] text-[var(--primary-foreground)] border-[var(--primary)]' : 'border-[var(--border)] text-[var(--muted-foreground)]');
+      bSm.className = 'px-2.5 py-0.5 rounded border font-semibold cursor-pointer ' + (q2Mode === 'smem' ? 'bg-[var(--primary)] text-[var(--primary-foreground)] border-[var(--primary)]' : 'border-[var(--border)] text-[var(--muted-foreground)]');
+
+      const fg = getVar('--foreground');
+      const muted = getVar('--muted-foreground');
+      const border = getVar('--border');
+      const card = getVar('--card');
+      const ok = getVar('--success');
+      const war = getVar('--warning');
+      const pri = getVar('--primary');
+
+      const xs = [65, 195, 365, 495]; // 代表 0号, 1号 ... 16号, 17号
+      const labels = ['0号口袋', '1号口袋', '16号口袋', '17号口袋'];
+      let svg = '';
+
+      // 顶部 4 个核心口袋
+      xs.forEach((x, i) => {
+        svg += `<rect x="${x - 42}" y="10" width="84" height="32" rx="7" fill="${card}" stroke="${q2Mode === 'shfl' ? ok : pri}" stroke-width="1.8"/>`;
+        svg += `<text x="${x}" y="30" text-anchor="middle" fill="${fg}" font-size="12" font-weight="600">${labels[i]}</text>`;
+      });
+
+      if (q2Mode === 'shfl') {
+        // 中央交叉开关盒
+        svg += `<rect x="40" y="68" width="520" height="44" rx="10" fill="${ok}" fill-opacity="0.14" stroke="${ok}" stroke-width="1.8"/>`;
+        svg += `<text x="300" y="94" text-anchor="middle" fill="${ok}" font-size="12" font-weight="700">SM 内部硬件交叉开关总机（Shuffle Crossbar）· 瞬间直连互换！</text>`;
+        // 0 <-> 16 和 1 <-> 17 的直连线
+        svg += `<path d="M ${xs[0]} 42 C ${xs[0]} 65, ${xs[2]} 65, ${xs[2]} 42" fill="none" stroke="${ok}" stroke-width="2.4"/>`;
+        svg += `<path d="M ${xs[1]} 42 C ${xs[1]} 65, ${xs[3]} 65, ${xs[3]} 42" fill="none" stroke="${pri}" stroke-width="2.4" stroke-dasharray="5 3"/>`;
+        // 底部闲置的黑板
+        svg += `<rect x="130" y="124" width="340" height="24" rx="6" fill="none" stroke="${border}" stroke-dasharray="4 4"/>`;
+        svg += `<text x="300" y="140" text-anchor="middle" fill="${muted}" font-size="12">共享内存黑板 SRAM（闲置不用 · 0 字节！）</text>`;
+      } else {
+        // 绕远路写入底部共享内存黑板 + 同步红线
+        svg += `<rect x="55" y="110" width="490" height="36" rx="8" fill="${war}" fill-opacity="0.15" stroke="${war}" stroke-width="1.8"/>`;
+        svg += `<text x="300" y="132" text-anchor="middle" fill="${war}" font-size="12" font-weight="700">共享内存黑板 SRAM（1024 B）· 先全写进来 → 全班立定等同步 → 再读回去！</text>`;
+        xs.forEach(x => {
+          svg += `<line x1="${x}" y1="42" x2="${x}" y2="110" stroke="${war}" stroke-width="2" stroke-dasharray="4 3"/>`;
+        });
+        svg += `<line x1="25" y1="76" x2="575" y2="76" stroke="${war}" stroke-width="2.2"/>`;
+        svg += `<rect x="180" y="64" width="240" height="24" rx="6" fill="${card}" stroke="${war}" stroke-width="1.5"/>`;
+        svg += `<text x="300" y="80" text-anchor="middle" fill="${war}" font-size="12" font-weight="700">🚧 BAR.SYNC 全班 256 人原地立定!</text>`;
+      }
+
+      document.getElementById('q2-svg').innerHTML = svg;
+      const note = document.getElementById('q2-note');
+      if (q2Mode === 'shfl') {
+        note.className = 'p-2 rounded-lg border tint-ok leading-relaxed';
+        note.innerHTML = '<strong>物理真相：</strong>同 1 小队的 32 个线程在芯片上就挤在同一个 SM 子分区里，口袋（寄存器堆）本来就在一块！NVIDIA 硬件直接在这 32 个核心之间焊了<strong>电话总机式的交叉开关电路（Shuffle Unit）</strong>——<code>__shfl_xor_sync</code> 就是拨通总机，16 号的值几拍直冲 0 号口袋，<strong>完全不碰内存！</strong>';
+      } else {
+        note.className = 'p-2 rounded-lg border tint-war leading-relaxed';
+        note.innerHTML = '<strong>为什么抄黑板慢？</strong> 哪怕 0 号和 16 号就挨着坐，老办法也要把数打包走内存通道写进 SRAM 黑板、等全班立定对齐、再走一遍内存通道读回来——白白绕了大远路！';
+      }
+    }
+    document.getElementById('q2-sw-shfl').onclick = () => { q2Mode = 'shfl'; drawQ2(); };
+    document.getElementById('q2-sw-smem').onclick = () => { q2Mode = 'smem'; drawQ2(); };
+    window.addEventListener('themechange', () => { if (curQ === 'q2') drawQ2(); });
+
+    // ---------- Q3: Waiting for the slowest warp ----------
+    let q3Mode = 'bar'; // 'bar' | 'free'
+    let q3Raf = null;
+    // 8 个小队的到达速度（Warp 7 倒霉碰上显存排队，慢一倍！）
+    const SPEEDS = [1.05, 0.98, 1.02, 0.94, 1.00, 0.96, 1.04, 0.45];
+
+    function renderQ3Frame(t) {
+      // t in [0, 1.25], barrier at 0.65
+      const BAR_X = 65;
+      const bBar = document.getElementById('q3-bar');
+      const bFree = document.getElementById('q3-free');
+      bBar.className = 'px-2.5 py-0.5 rounded border font-semibold cursor-pointer ' + (q3Mode === 'bar' ? 'bg-[var(--primary)] text-[var(--primary-foreground)] border-[var(--primary)]' : 'border-[var(--border)] text-[var(--muted-foreground)]');
+      bFree.className = 'px-2.5 py-0.5 rounded border font-semibold cursor-pointer ' + (q3Mode === 'free' ? 'bg-[var(--primary)] text-[var(--primary-foreground)] border-[var(--primary)]' : 'border-[var(--border)] text-[var(--muted-foreground)]');
+
+      const slowestRaw = t * SPEEDS[7] * 100;
+      const barrierOpen = slowestRaw >= BAR_X;
+
+      const wrap = document.getElementById('q3-tracks');
+      wrap.innerHTML = '';
+      for (let w = 0; w < 4; w++) {
+        // 精简展示 4 个代表小队：Warp 0, Warp 1, Warp 2, 以及倒霉的 Warp 7（保持紧凑不超 450px）
+        const idx = w < 3 ? w : 7;
+        const spd = SPEEDS[idx];
+        let pct = Math.min(100, t * spd * 100);
+        let stuck = false;
+        if (q3Mode === 'bar') {
+          if (!barrierOpen && pct >= BAR_X) {
+            pct = BAR_X;
+            stuck = true;
+          } else if (barrierOpen) {
+            const after = (t - (BAR_X / 100) / SPEEDS[7]) * 100;
+            pct = Math.min(100, BAR_X + Math.max(0, after * 0.95));
+          }
+        }
+        const finished = pct >= 99.5;
+        const row = document.createElement('div');
+        row.className = 'flex items-center gap-2';
+        row.innerHTML = `
+          <span class="w-16 font-mono shrink-0 ${idx === 7 ? 'text-[var(--error)] font-bold' : 'text-[var(--muted-foreground)]'}">小队 ${idx}${idx === 7 ? '(堵)' : ''}</span>
+          <div class="flex-1 h-4 rounded-full bg-[var(--card)] border border-[var(--card-border)] relative overflow-hidden">
+            ${q3Mode === 'bar' ? `<div style="position:absolute;left:${BAR_X}%;top:0;bottom:0;width:2px;background:var(--error);z-index:2"></div>` : ''}
+            <div style="width:${pct.toFixed(1)}%" class="h-full rounded-full ${
+              finished ? 'bg-[var(--success)]' : (stuck ? 'bg-[var(--warning)]' : (idx === 7 ? 'bg-[var(--error)]' : 'bg-[var(--primary)]'))
+            }"></div>
+          </div>
+          <span class="w-20 font-mono text-right shrink-0 ${
+            finished ? 'text-[var(--success)] font-bold' : (stuck ? 'text-[var(--warning)] font-bold' : 'text-[var(--muted-foreground)]')
+          }">${finished ? '已收工 ✅' : (stuck ? '⏸️ 罚站等7号' : (idx === 7 ? '搬货堵车…' : '干活中'))}</span>
+        `;
+        wrap.appendChild(row);
+      }
+
+      const note = document.getElementById('q3-note');
+      if (q3Mode === 'bar') {
+        note.className = 'p-2 rounded-lg border tint-err leading-relaxed';
+        note.innerHTML = '<strong>为什么会“等最慢的”？</strong> 同一 Block 里的 8 个小队各算各的行，彼此毫无关系；但只要小队 7 碰上显存偶发堵车晚到，<code>__syncthreads()</code> 这道全员红线就会逼着已经算完的 <strong>0~6 号全部原地罚站</strong>，等它到了才放行——而且 <code>v1/v2</code> 一共拦了 <strong>6 道</strong>！';
+      } else {
+        note.className = 'p-2 rounded-lg border tint-ok leading-relaxed';
+        note.innerHTML = '<strong>砸掉栅栏后（Warp Shuffle）：</strong> 0~6 号算完自己这一行，5 拍口袋求和直接写回 <code>y[row]</code> 收工下班，<strong>一微秒都不等堵车的 7 号</strong>！车间空出来的算力马上就能接下一个工队的活！';
+      }
+    }
+
+    function startQ3() {
+      if (q3Raf) cancelAnimationFrame(q3Raf);
+      const start = performance.now();
+      const dur = 2600;
+      function loop(now) {
+        const t = Math.min(1.85, ((now - start) / dur) * 1.85);
+        renderQ3Frame(t);
+        if (t < 1.85) q3Raf = requestAnimationFrame(loop);
+      }
+      q3Raf = requestAnimationFrame(loop);
+    }
+
+    document.getElementById('q3-bar').onclick = () => { q3Mode = 'bar'; startQ3(); };
+    document.getElementById('q3-free').onclick = () => { q3Mode = 'free'; startQ3(); };
+    document.getElementById('q3-go').onclick = startQ3;
+
+    setQ('q1');
+  </script>
+  <script>
+    (function () {
+      var btn = document.getElementById('v-theme-btn');
+      function syncLabel() {
+        var cur = document.documentElement.getAttribute('data-theme') || 'dark';
+        if (btn) btn.textContent = cur === 'dark' ? '☀️ 切换亮色' : '🌙 切换暗色';
+      }
+      syncLabel();
+      if (btn) {
+        btn.addEventListener('click', function () {
+          var cur = document.documentElement.getAttribute('data-theme') || 'dark';
+          var next = cur === 'dark' ? 'light' : 'dark';
+          document.documentElement.setAttribute('data-theme', next);
+          try { localStorage.setItem('qwen4-sm120-theme', next); } catch (e) {}
+          syncLabel();
+          window.dispatchEvent(new Event('themechange'));
+        });
+      }
+    })();
+  </script>
+</body>
+</html>

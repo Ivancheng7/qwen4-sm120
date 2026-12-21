@@ -1,0 +1,6 @@
+# Optional Python dev/verification dependencies for qwen4-sm120
+# Note: core C++/CUDA engine & server runtime require ZERO Python third-party libs
+# except optional HuggingFace `tokenizers` for fast in-process tokenization.
+numpy>=1.26
+ruff>=0.8
+tokenizers>=0.20

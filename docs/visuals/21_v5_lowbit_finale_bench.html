@@ -1,0 +1,242 @@
+<!DOCTYPE html>
+<html lang="zh-CN" data-theme="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>21 · 第 1 关压轴 v5 战报：2.70 µs 反超 QuACK / 399.4 GB/s | qwen4-sm120 离线互动图解</title>
+  <script>
+    (function () {
+      try {
+        var t = localStorage.getItem('qwen4-sm120-theme') || 'dark';
+        document.documentElement.setAttribute('data-theme', t);
+      } catch (e) {
+        document.documentElement.setAttribute('data-theme', 'dark');
+      }
+    })();
+  </script>
+  <link rel="stylesheet" href="./shared_theme.css" />
+<style>
+    .tint-ok  { background: color-mix(in srgb, var(--success) 15%, transparent); border-color: var(--success); }
+    .tint-pri { background: color-mix(in srgb, var(--primary) 16%, transparent); border-color: var(--primary); }
+    .tint-war { background: color-mix(in srgb, var(--warning) 16%, transparent); border-color: var(--warning); }
+    .pill-ok  { background: color-mix(in srgb, var(--success) 18%, transparent); color: var(--success); }
+    .bar { transition: width 420ms cubic-bezier(0.22, 1, 0.36, 1); }
+  </style>
+</head>
+<body class="bg-[var(--background)] text-[var(--foreground)] antialiased m-0 p-0">
+  <nav class="v-topbar" aria-label="课程导航">
+    <div class="v-topbar-inner">
+      <div class="v-nav-group">
+        <a class="v-nav-btn" href="./index.html">← 返回课程总目录</a>
+        <a class="v-nav-btn v-nav-btn-pri" href="../../LEARNING_GRAPH.html#1.6">🕸️ 打开知识网</a>
+      </div>
+      <div class="v-crumb">
+        <span class="v-crumb-badge">21 / 22</span>
+        <span>1.6 · 第 1 关压轴战报</span>
+      </div>
+      <div class="v-nav-group">
+        <a class="v-nav-btn" href="./20_matmul_spacetime_flip.html" title="上一节：矩阵乘法时空翻转：学校单人全程 vs GPU 并行第 k 拍">‹ 20</a>
+        <a class="v-nav-btn" href="./22_weight_repack_6to3.html" title="下一节：1.6 Weight Repack：散装跑 6 趟 vs 融合礼盒只跑 3 趟">22 ›</a>
+        <button id="v-theme-btn" type="button" class="v-nav-btn">☀️ 切换亮色</button>
+      </div>
+    </div>
+  </nav>
+  <main class="v-shell">
+    <header class="v-page-head">
+      <div class="v-page-meta">
+        <span>1.6 · 第 1 关压轴战报</span>
+        <a class="v-crumb-badge" href="../../LEARNING_GRAPH.html#1.6" title="在知识网中定位此节点">节点 1.6</a><a class="v-crumb-badge" href="../../LEARNING_GRAPH.html#L2PROTO" title="在知识网中定位此节点">节点 L2PROTO</a>
+        <span class="font-mono">2048×512 2.70 µs (超 QuACK 2.79) · 399.4 GB/s (3.66×)</span>
+      </div>
+      <h1 class="v-page-title">21 · 第 1 关压轴 v5 战报：2.70 µs 反超 QuACK / 399.4 GB/s</h1>
+      <p class="v-page-sub">点亮 Blackwell 原生 F2FP.F16.E2M1 + Tile-4×256 融合重排 + 128 MiB 轮换裁判，正面超越 QuACK，大 N 榨出 399.4 GB/s！</p>
+    </header>
+
+    <section class="v-stage-card">
+<div class="py-1.5 space-y-2.5 min-w-0">
+    <!-- 唯一紧凑控制栏 -->
+    <div class="flex flex-wrap items-center justify-between gap-2 pb-2 border-b border-[var(--card-border)] text-xs">
+      <div class="flex flex-wrap items-center gap-1.5">
+        <button data-s="2048x512"  class="s-btn px-2.5 py-1 rounded-md font-semibold border cursor-pointer">🏆 2048×512 (超 QuACK!)</button>
+        <button data-s="2048x2048" class="s-btn px-2.5 py-1 rounded-md font-semibold border cursor-pointer">🚀 2048×2048 (3.19×)</button>
+        <button data-s="512x2048"  class="s-btn px-2.5 py-1 rounded-md font-semibold border cursor-pointer">512×2048 (2.42×)</button>
+        <button data-s="8192x2048" class="s-btn px-2.5 py-1 rounded-md font-semibold border cursor-pointer">🔥 8192×2048 (399 GB/s)</button>
+      </div>
+      <span id="top-pill" class="px-2.5 py-0.5 rounded-full font-bold tabular-nums pill-ok"></span>
+    </div>
+
+    <!-- 主体：左 耗时暴降对比（越短越快！） + 右 Weight Repack 6→3 指令秘籍 -->
+    <div class="grid grid-cols-1 sm:grid-cols-12 gap-3 items-stretch text-xs">
+      <div class="sm:col-span-7 p-2.5 rounded-lg border border-[var(--card-border)] bg-[var(--content)] space-y-2">
+        <div class="flex items-center justify-between">
+          <span class="font-semibold">冷 L2 耗时对比（条越短 = 吐字越快！128 MiB 轮换协议）</span>
+          <span id="eq-bw" class="font-mono font-bold text-[var(--success)]"></span>
+        </div>
+
+        <!-- BF16 cuBLASLt -->
+        <div class="space-y-0.5">
+          <div class="flex justify-between text-[var(--muted-foreground)]">
+            <span>BF16 官方 cuBLASLt (16-bit 基准)</span>
+            <span id="t-bf16" class="font-mono tabular-nums"></span>
+          </div>
+          <div class="h-3 rounded-full bg-[var(--card)] overflow-hidden">
+            <div id="b-bf16" class="bar h-full rounded-full bg-[var(--muted-foreground)] opacity-60"></div>
+          </div>
+        </div>
+
+        <!-- FP8 v5a -->
+        <div class="space-y-0.5">
+          <div class="flex justify-between">
+            <span>FP8 W8A16 自研 v5a (8-bit · 2×压缩)</span>
+            <span id="t-fp8" class="font-mono font-semibold tabular-nums text-[var(--primary)]"></span>
+          </div>
+          <div class="h-3 rounded-full bg-[var(--card)] overflow-hidden">
+            <div id="b-fp8" class="bar h-full rounded-full bg-[var(--primary)]"></div>
+          </div>
+        </div>
+
+        <!-- NVFP4 Naive v5b -->
+        <div class="space-y-0.5">
+          <div class="flex justify-between text-[var(--muted-foreground)]">
+            <span>NVFP4 未重排 v5b (4-bit 散装)</span>
+            <span id="t-v5b" class="font-mono tabular-nums text-[var(--warning)]"></span>
+          </div>
+          <div class="h-3 rounded-full bg-[var(--card)] overflow-hidden">
+            <div id="b-v5b" class="bar h-full rounded-full bg-[var(--warning)]"></div>
+          </div>
+        </div>
+
+        <!-- NVFP4 Repacked v5c -->
+        <div class="space-y-0.5">
+          <div class="flex justify-between">
+            <span class="font-bold">🏆 NVFP4 重排 v5c (4-bit 融合装盒!)</span>
+            <span id="t-v5c" class="font-mono font-bold tabular-nums text-[var(--success)]"></span>
+          </div>
+          <div class="h-4 rounded-full bg-[var(--card)] overflow-hidden">
+            <div id="b-v5c" class="bar h-full rounded-full bg-[var(--success)]"></div>
+          </div>
+        </div>
+      </div>
+
+      <!-- 右：为什么 Repack 白捡提速 + 硬件原生解码实锤 -->
+      <div class="sm:col-span-5 space-y-2 flex flex-col justify-between">
+        <div class="p-2.5 rounded-lg border tint-pri space-y-1.5">
+          <div class="font-bold text-[var(--primary)]">📦 Weight Repack：出发前摆好箱！</div>
+          <div class="space-y-1 leading-snug">
+            <div>• <strong>v5b 散装（6 条加载）</strong>：权重 + <strong>4 条跨步读 x</strong> + <strong>1 条零碎 2B 放大镜</strong></div>
+            <div>• <strong>v5c 融合装盒（仅 3 条！）</strong>：4 行交错权重 + <strong>1 条复用 x</strong> + <strong>1 条 4 行打包放大镜</strong>（<strong>0 B 浪费，误差 0.000000!</strong>）</div>
+          </div>
+        </div>
+
+        <div class="p-2.5 rounded-lg border tint-ok space-y-0.5 font-mono">
+          <div class="font-sans font-bold text-[var(--success)]">⚡ Blackwell 原生硅片解码实锤</div>
+          <div>SASS: <strong>F2FP.F16.E2M1.UNPACK_B</strong></div>
+          <div>体检: 40–43 regs · <strong>0 spill</strong> · 0 cuBLAS</div>
+          <div class="font-sans text-[var(--muted-foreground)]">保真度: FP8 cos 0.9997 · NVFP4 cos 0.995</div>
+        </div>
+      </div>
+    </div>
+
+    <!-- 底部一句话核心解读 -->
+    <div id="note" class="pt-2 border-t border-[var(--card-border)] text-xs leading-relaxed"></div>
+  </div>
+    </section>
+
+    <footer class="v-pager">
+      <a class="v-pager-link" href="./20_matmul_spacetime_flip.html">← 上一节：20 · 矩阵乘法时空翻转：学校单人全程 vs GPU 并…</a>
+      <a class="v-pager-link" href="./index.html">📚 全部 22 个互动图解</a>
+      <a class="v-pager-link" href="./22_weight_repack_6to3.html">下一节：22 · 1.6 Weight Repack：散装跑 6 … →</a>
+    </footer>
+  </main>
+<script>
+    const DATA = {
+      '2048x512': {
+        pill: '🏆 2.70 µs 反超 QuACK (2.79 µs)!',
+        eqBw: '等效 BF16 780 GB/s (2.55×)',
+        bf16: { us: 6.88, extra: '305.8 GB/s' },
+        fp8:  { us: 3.72, extra: '285.4 GB/s (74.5%)' },
+        v5b:  { us: 3.44, extra: '173.0 GB/s' },
+        v5c:  { us: 2.70, extra: '220.8 GB/s · 胜 QuACK 2.79 µs!' },
+        note: '<span class="font-semibold text-[var(--success)]">🎯 终极靶子正面击穿！</span>学习树 <code>1.6</code> 的硬核考官是顶级开源库 <strong>QuACK W4A16 (`2.79 µs`)</strong>，我们零第三方库手写的 <code>v5c</code> 实测 <strong>2.70 µs（比未重排 v5b 快 +27.6%，比 BF16 cuBLASLt 快 2.55×）</strong>，完美兑现「内存排布优先于指令微调」！'
+      },
+      '2048x2048': {
+        pill: '🚀 3.19× 暴打 BF16 · 1.89× 超 QuACK!',
+        eqBw: '等效 BF16 1,230 GB/s!',
+        bf16: { us: 21.78, extra: '385.5 GB/s' },
+        fp8:  { us: 11.14, extra: '377.9 GB/s (98.7% D2D!)' },
+        v5b:  { us: 7.32,  extra: '323.3 GB/s (84.4%)' },
+        v5c:  { us: 6.83,  extra: '346.8 GB/s (90.6% D2D!)' },
+        note: '<span class="font-semibold text-[var(--success)]">彻底撕碎 BF16 物理光速！</span>之前 BF16 拼死拼活光速极限是 <code>21.8 µs</code>，现在 FP8 直接砍半到 <strong>11.14 µs (98.7% 天花板)</strong>，NVFP4 Repack 狂砍到 <strong>6.83 µs（3.19× 加速，比 QuACK 12.92 µs 快 1.89×）</strong>！Flush 严苛口径也从 24.58 砍到 10.24 µs (+20% 胜未重排)！'
+      },
+      '512x2048': {
+        pill: '⚡ 2.71 µs · 2.42× 快于 BF16!',
+        eqBw: '等效 BF16 775 GB/s!',
+        bf16: { us: 6.58, extra: '319.5 GB/s' },
+        fp8:  { us: 3.72, extra: '283.5 GB/s (74.0%)' },
+        v5b:  { us: 3.03, extra: '196.1 GB/s' },
+        v5c:  { us: 2.71, extra: '219.2 GB/s (工队内0门票切K!)' },
+        note: '<span class="font-semibold text-[var(--success)]">新骚操作：工队内协作 Split-K（0 额外核门票）！</span>把 4 个小队放进同 1 个工队协作切 K，仅用 <strong>64 B</strong> 小纸条就合账，不用启动第 2 个核，直接把 <code>512×2048</code> 压到 <strong>2.71 µs（比未切分暴涨 +52%，比 BF16 cuBLASLt 快 2.42×）</strong>！'
+      },
+      '8192x2048': {
+        pill: '🔥 399.4 GB/s (物理总线 89.2%) · 3.66×!',
+        eqBw: '等效 BF16 1,418 GB/s!!',
+        bf16: { us: 86.69, extra: '387.3 GB/s' },
+        fp8:  { us: 42.29, extra: '398.0 GB/s (2.05×)' },
+        v5b:  { us: 23.66, extra: '399.8 GB/s' },
+        v5c:  { us: 23.68, extra: '399.4 GB/s (Flush 354 GB/s 92.4%)' },
+        note: '<span class="font-semibold text-[var(--success)]">榨干 5060 Ti 每一滴物理带宽！</span>32 MiB 巨型 BF16 权重压成 9 MiB NVFP4，在 128 MiB 绝对冷 L2 下狂榨出 <strong>399.4 GB/s</strong>（GDDR7 理论 448 GB/s 的 <strong>89.2%</strong>），耗时从 <strong>86.7 → 23.7 µs（快 3.66×，等效 BF16 1,418 GB/s）</strong>！'
+      }
+    };
+
+    let cur = '2048x512';
+    function render() {
+      const d = DATA[cur];
+      document.querySelectorAll('.s-btn').forEach(b => {
+        const on = b.dataset.s === cur;
+        b.className = 's-btn px-2.5 py-1 rounded-md font-semibold border cursor-pointer ' + (
+          on ? 'bg-[var(--primary)] text-[var(--primary-foreground)] border-[var(--primary)]'
+             : 'border-[var(--border)] text-[var(--muted-foreground)]'
+        );
+      });
+      document.getElementById('top-pill').textContent = d.pill;
+      document.getElementById('eq-bw').textContent = d.eqBw;
+
+      const maxUs = d.bf16.us;
+      document.getElementById('t-bf16').textContent = `${d.bf16.us.toFixed(2)} µs (${d.bf16.extra})`;
+      document.getElementById('t-fp8').textContent  = `${d.fp8.us.toFixed(2)} µs (${d.fp8.extra})`;
+      document.getElementById('t-v5b').textContent  = `${d.v5b.us.toFixed(2)} µs (${d.v5b.extra})`;
+      document.getElementById('t-v5c').textContent  = `${d.v5c.us.toFixed(2)} µs (${d.v5c.extra})`;
+
+      document.getElementById('b-bf16').style.width = '100%';
+      document.getElementById('b-fp8').style.width  = `${(d.fp8.us / maxUs * 100).toFixed(1)}%`;
+      document.getElementById('b-v5b').style.width  = `${(d.v5b.us / maxUs * 100).toFixed(1)}%`;
+      document.getElementById('b-v5c').style.width  = `${(d.v5c.us / maxUs * 100).toFixed(1)}%`;
+
+      document.getElementById('note').innerHTML = d.note;
+    }
+
+    document.querySelectorAll('.s-btn').forEach(b => b.addEventListener('click', () => { cur = b.dataset.s; render(); }));
+    render();
+  </script>
+  <script>
+    (function () {
+      var btn = document.getElementById('v-theme-btn');
+      function syncLabel() {
+        var cur = document.documentElement.getAttribute('data-theme') || 'dark';
+        if (btn) btn.textContent = cur === 'dark' ? '☀️ 切换亮色' : '🌙 切换暗色';
+      }
+      syncLabel();
+      if (btn) {
+        btn.addEventListener('click', function () {
+          var cur = document.documentElement.getAttribute('data-theme') || 'dark';
+          var next = cur === 'dark' ? 'light' : 'dark';
+          document.documentElement.setAttribute('data-theme', next);
+          try { localStorage.setItem('qwen4-sm120-theme', next); } catch (e) {}
+          syncLabel();
+          window.dispatchEvent(new Event('themechange'));
+        });
+      }
+    })();
+  </script>
+</body>
+</html>

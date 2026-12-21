@@ -1,0 +1,1244 @@
+<!DOCTYPE html>
+<html lang="zh-CN" data-theme="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>25 · 第 4 关：算子融合、零分配显存池与 Blackwell PDL 抢跑流水线 | qwen4-sm120 离线互动图解</title>
+  <script>
+    (function () {
+      try {
+        var t = localStorage.getItem('qwen4-sm120-theme') || 'dark';
+        document.documentElement.setAttribute('data-theme', t);
+      } catch (e) {
+        document.documentElement.setAttribute('data-theme', 'dark');
+      }
+    })();
+  </script>
+  <link rel="stylesheet" href="./shared_theme.css" />
+  <style>
+    .bar-fill { transition: width 420ms cubic-bezier(0.22, 1, 0.36, 1); }
+    .tile-anim { transition: all 220ms ease; }
+    .pulse-ring {
+      box-shadow: 0 0 0 2px color-mix(in srgb, var(--primary) 55%, transparent);
+    }
+    .pulse-ok {
+      box-shadow: 0 0 0 2px color-mix(in srgb, var(--success) 60%, transparent);
+    }
+    .pulse-err {
+      box-shadow: 0 0 0 2px color-mix(in srgb, var(--error) 60%, transparent);
+    }
+    .pulse-war {
+      box-shadow: 0 0 0 2px color-mix(in srgb, var(--warning) 60%, transparent);
+    }
+    .gantt-track {
+      position: relative;
+      height: 28px;
+      border-radius: 7px;
+      background: var(--content);
+      border: 1px solid var(--card-border);
+      overflow: hidden;
+    }
+    .gantt-seg {
+      position: absolute;
+      top: 2px;
+      bottom: 2px;
+      border-radius: 5px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 10px;
+      font-weight: 700;
+      white-space: nowrap;
+      overflow: hidden;
+      padding: 0 4px;
+      transition: all 300ms ease;
+    }
+    .gantt-cursor {
+      position: absolute;
+      top: 0;
+      bottom: 0;
+      width: 2px;
+      background: var(--foreground);
+      z-index: 10;
+      pointer-events: none;
+      transition: left 120ms linear;
+    }
+    .expert-cell {
+      font-size: 10px;
+      line-height: 1.1;
+      padding: 3px 2px;
+      border-radius: 5px;
+      border: 1px solid var(--card-border);
+      text-align: center;
+      transition: all 180ms ease;
+    }
+  </style>
+</head>
+<body class="bg-[var(--background)] text-[var(--foreground)] antialiased m-0 p-0">
+  <!-- 顶部统一导航栏 -->
+  <nav class="v-topbar" aria-label="课程导航">
+    <div class="v-topbar-inner">
+      <div class="v-nav-group">
+        <a class="v-nav-btn" href="./index.html">← 返回课程总目录</a>
+        <a class="v-nav-btn v-nav-btn-pri" href="../../LEARNING_GRAPH.html#4.1">🕸️ 打开知识网</a>
+      </div>
+      <div class="v-crumb">
+        <span class="v-crumb-badge">25 / 26 · 第 4 关</span>
+        <span>4.1~4.5 算子融合 · StaticArena · CUDA Graph · Blackwell PDL</span>
+      </div>
+      <div class="v-nav-group">
+        <a class="v-nav-btn" href="./24_stage3_gdn_qsa_visual.html" title="上一节：24 · 第 3 关 GDN 与 QSA 稀疏注意力">‹ 24</a>
+        <a class="v-nav-btn" href="./26_stage5_qwen4_40l_system.html" title="下一节：26 · 第 5 关 8 专家 Grouped MoE 与 16 GB 40 层整机">26 ›</a>
+        <button id="v-theme-btn" type="button" class="v-nav-btn">☀️ 切换亮色</button>
+      </div>
+    </div>
+  </nav>
+
+  <div class="max-w-5xl mx-auto px-4 py-5 sm:px-6 sm:py-7 space-y-5 min-w-0">
+
+    <!-- 页头 + 诚信状态条 -->
+    <header class="space-y-2">
+      <div class="flex flex-wrap items-center gap-2">
+        <span class="px-2.5 py-0.5 rounded-full text-xs font-semibold tint-pri border text-[var(--primary)]">第 4 关 · 零黑话交互图解</span>
+        <span class="px-2.5 py-0.5 rounded-full text-xs font-semibold tint-ok border text-[var(--success)]">✅ RTX 5060 Ti 实测已全部 PASS</span>
+        <span class="px-2.5 py-0.5 rounded-full text-xs font-semibold tint-ok border text-[var(--success)]">ptxas 全员 0 B stack / 0 spill · 零 cuBLAS</span>
+      </div>
+      <h1 class="text-xl sm:text-2xl font-bold tracking-tight">第 4 关：消灭“来回跑仓库”与“干等发令枪”——算子融合、零分配池与 Blackwell PDL</h1>
+      <p class="text-sm text-[var(--muted-foreground)] leading-relaxed">
+        单算子写得再快，如果每算完一小步就把中间结果倒回大仓库（显存）、每层临时租房子（<code class="font-mono">cudaMalloc</code>）、核与核之间干等清场，整机速度一样腰斩。下面用 <strong>3 个大白话交互实验室</strong>，把 Qwen4-35B-A3B 的 <strong>4.1 ~ 4.5</strong> 全部 5 个融合与图级执行绝技与 <strong>RTX 5060 Ti 16 GB 真卡实测战绩</strong> 一次点透！
+      </p>
+      <div class="p-3 rounded-xl border tint-ok text-xs leading-relaxed">
+        <strong>✅ RTX 5060 Ti 16 GB 铁面裁判全绿 PASS（<code class="font-mono">bench_fusion</code> · <code class="font-mono">nvcc 12.8.93 -arch=sm_120a</code>）：</strong>
+        本页对应的纯 <code class="font-mono">sm_120a</code> 零第三方算子库源码（<code class="font-mono">fusion.cuh</code> / <code class="font-mono">fusion_kernels.cu</code> / <code class="font-mono">bench_fusion.cu</code>）已由 <code class="font-mono">@gpu-judge</code> 完成全部 4 道铁面门禁验收：<code class="font-mono">nm -u</code>/<code class="font-mono">readelf</code> <strong>0</strong> 第三方库符号；<code class="font-mono">ptxas -v</code> 全员 <strong>0 B stack / 0 spill</strong>（38–80 regs）；全项数值对齐（<code class="font-mono">cos=0.999999</code> / <code class="font-mono">diff=0.000000</code>）；冷 L2 CUDA Graph 实测 4.1 最高 <strong>1.94×</strong>（501.4 GB/s）、4.2 最高 <strong>93.7% MBU</strong>、4.3 最高 <strong>1.80×</strong>、4.4 最高 <strong>12.44×</strong>、4.5 实证 Blackwell PDL=SUPPORTED &amp; Coop Persistent <strong>1.69×</strong> / 8 专家 <strong>96.7% MBU</strong>！
+      </div>
+    </header>
+
+    <!-- 3 大主题标签页 -->
+    <nav class="flex gap-2 overflow-x-auto whitespace-nowrap pb-1 border-b border-[var(--border)]" role="tablist">
+      <button data-tab="t1" class="tab-btn px-3.5 py-2 rounded-t-lg text-sm font-semibold border-b-2 cursor-pointer">
+        ① 垂直融合 &amp; Epilogue（4.1 &amp; 4.2）
+      </button>
+      <button data-tab="t2" class="tab-btn px-3.5 py-2 rounded-t-lg text-sm font-semibold border-b-2 cursor-pointer">
+        ② 256 选 8 路由单核 + Arena &amp; CUDA Graph（4.3 &amp; 4.4）
+      </button>
+      <button data-tab="t3" class="tab-btn px-3.5 py-2 rounded-t-lg text-sm font-semibold border-b-2 cursor-pointer">
+        ③ Blackwell PDL 抢跑流水线 &amp; 常驻核（4.5）
+      </button>
+    </nav>
+
+    <!-- ================================================================== -->
+    <!-- TAB 1: 4.1 垂直融合 + 4.2 Epilogue 融合                             -->
+    <!-- ================================================================== -->
+    <section id="panel-t1" class="tab-panel space-y-4">
+      <!-- 4.1 HC + RMSNorm 垂直融合 -->
+      <div class="bg-[var(--card)] border border-[var(--border)] rounded-xl p-4 sm:p-5 space-y-4">
+        <div class="flex flex-wrap items-start justify-between gap-3 pb-3 border-b border-[var(--card-border)]">
+          <div>
+            <div class="flex flex-wrap items-center gap-2">
+              <span class="px-2 py-0.5 rounded-full text-xs font-bold pill-pri">4.1 垂直融合</span>
+              <h2 class="text-base font-bold">Hyper-Connections（4 路残差流, H=2048, lowrank=256）+ RMSNorm</h2>
+            </div>
+            <p class="text-xs text-[var(--muted-foreground)] mt-1">
+              大白话比喻：把 4 桶食材从大仓库搬进厨房后，<strong>分拆版</strong>每洗完菜就送回大仓库，切菜时再跑去扛回来；<strong>垂直融合版</strong>直接把 4 路装进随身口袋（仅 16 个寄存器），顺手洗净（RMSNorm）+ 调汁混匀（4×4 HC Mix）+ 装盘（4→1 聚合），<strong>中间半成品 <code class="font-mono">Rn</code> 压根不落仓库！</strong>
+            </p>
+          </div>
+          <div class="flex flex-wrap items-center gap-2 text-xs">
+            <button id="hc-btn-unf" type="button" class="px-3 py-1.5 rounded-lg font-semibold border cursor-pointer">🔴 分拆 3 核（来回跑仓库）</button>
+            <button id="hc-btn-fus" type="button" class="px-3 py-1.5 rounded-lg font-semibold border cursor-pointer">🟢 融合 1 核（口袋一趟清）</button>
+            <button id="hc-btn-play" type="button" class="px-3 py-1.5 rounded-lg font-semibold bg-[var(--primary)] text-[var(--primary-foreground)] cursor-pointer">▶ 播放搬运步骤</button>
+          </div>
+        </div>
+
+        <!-- Token 数量选择 -->
+        <div class="flex flex-wrap items-center justify-between gap-3 p-3 rounded-lg bg-[var(--content)] border border-[var(--card-border)] text-xs">
+          <div class="flex flex-wrap items-center gap-2">
+            <span class="font-semibold">批处理 Token 数 <code class="font-mono">T</code>：</span>
+            <button data-t="1" class="hc-t-btn px-2.5 py-1 rounded-md border cursor-pointer font-mono">T=1 (Decode)</button>
+            <button data-t="256" class="hc-t-btn px-2.5 py-1 rounded-md border cursor-pointer font-mono">T=256</button>
+            <button data-t="512" class="hc-t-btn px-2.5 py-1 rounded-md border cursor-pointer font-mono">T=512</button>
+            <button data-t="1024" class="hc-t-btn px-2.5 py-1 rounded-md border cursor-pointer font-mono">T=1024 (36 MiB &gt; L2)</button>
+          </div>
+          <span id="hc-step-label" class="font-mono font-semibold text-[var(--primary)]"></span>
+        </div>
+
+        <!-- 仓库 <-> 口袋 交互示意图 -->
+        <div class="grid grid-cols-1 lg:grid-cols-12 gap-4 items-stretch">
+          <!-- 左：大仓库 GDDR7 -->
+          <div id="hc-dram-card" class="lg:col-span-4 p-4 rounded-xl border border-[var(--border)] bg-[var(--content)] flex flex-col justify-between space-y-3">
+            <div>
+              <div class="text-xs font-bold text-[var(--muted-foreground)]">📦 大仓库（GDDR7 显存 · 极限 382.94 GB/s）</div>
+              <div class="mt-2 space-y-1.5 text-xs">
+                <div id="hc-box-rin" class="p-2 rounded-lg border border-[var(--card-border)] bg-[var(--card)] flex justify-between">
+                  <span>输入 4 路残差 <code class="font-mono">R_in[T,4,2048]</code></span>
+                  <span id="hc-sz-rin" class="font-mono font-semibold"></span>
+                </div>
+                <div id="hc-box-rn" class="p-2 rounded-lg border border-dashed flex justify-between tile-anim">
+                  <span>中间半成品 <code class="font-mono">Rn[T,4,2048]</code></span>
+                  <span id="hc-sz-rn" class="font-mono font-semibold"></span>
+                </div>
+                <div id="hc-box-rout" class="p-2 rounded-lg border border-[var(--card-border)] bg-[var(--card)] flex justify-between">
+                  <span>输出 4 路残差 <code class="font-mono">R_out[T,4,2048]</code></span>
+                  <span id="hc-sz-rout" class="font-mono font-semibold"></span>
+                </div>
+                <div id="hc-box-xout" class="p-2 rounded-lg border border-[var(--card-border)] bg-[var(--card)] flex justify-between">
+                  <span>输出分支输入 <code class="font-mono">x_out[T,2048]</code></span>
+                  <span id="hc-sz-xout" class="font-mono font-semibold"></span>
+                </div>
+              </div>
+            </div>
+            <div class="p-2.5 rounded-lg border border-[var(--card-border)] bg-[var(--card)] text-xs space-y-1">
+              <div class="flex justify-between">
+                <span class="text-[var(--muted-foreground)]">当前模式累计进出仓库：</span>
+                <span id="hc-traffic-cur" class="font-mono font-bold"></span>
+              </div>
+              <div class="flex justify-between">
+                <span class="text-[var(--muted-foreground)]">理论物理最少搬运量：</span>
+                <span id="hc-traffic-min" class="font-mono font-semibold text-[var(--success)]"></span>
+              </div>
+            </div>
+          </div>
+
+          <!-- 中：执行步骤流 -->
+          <div class="lg:col-span-4 p-4 rounded-xl border border-[var(--border)] bg-[var(--card)] flex flex-col justify-between space-y-3">
+            <div class="text-xs font-bold text-[var(--muted-foreground)]">🔄 核函数流水步骤（点击任意步查看）</div>
+            <div id="hc-steps-list" class="space-y-2 text-xs"></div>
+            <div id="hc-explain" class="p-3 rounded-lg border text-xs leading-relaxed"></div>
+          </div>
+
+          <!-- 右：SM 随身口袋（寄存器） -->
+          <div class="lg:col-span-4 p-4 rounded-xl border border-[var(--border)] bg-[var(--content)] flex flex-col justify-between space-y-3">
+            <div class="space-y-2">
+              <div class="text-xs font-bold text-[var(--muted-foreground)]">⚡ SM 车间随身口袋（256 线程 / Block）</div>
+              <p class="text-xs text-[var(--muted-foreground)] leading-relaxed">
+                因为 Qwen4 <code class="font-mono">H=2048</code>，每线程抓 1 个 <code class="font-mono">uint4</code>（8 颗 BF16）正好 <code class="font-mono">256 × 8 = 2048</code> 严丝合缝！
+              </p>
+              <div class="grid grid-cols-2 gap-1.5 text-xs font-mono">
+                <div id="hc-reg-0" class="p-2 rounded-lg border border-[var(--card-border)] bg-[var(--card)] text-center">
+                  <div class="font-bold text-[var(--chart-1)]">Stream 0</div>
+                  <div class="text-[var(--muted-foreground)]">r0 (4 regs)</div>
+                </div>
+                <div id="hc-reg-1" class="p-2 rounded-lg border border-[var(--card-border)] bg-[var(--card)] text-center">
+                  <div class="font-bold text-[var(--chart-2)]">Stream 1</div>
+                  <div class="text-[var(--muted-foreground)]">r1 (4 regs)</div>
+                </div>
+                <div id="hc-reg-2" class="p-2 rounded-lg border border-[var(--card-border)] bg-[var(--card)] text-center">
+                  <div class="font-bold text-[var(--chart-3)]">Stream 2</div>
+                  <div class="text-[var(--muted-foreground)]">r2 (4 regs)</div>
+                </div>
+                <div id="hc-reg-3" class="p-2 rounded-lg border border-[var(--card-border)] bg-[var(--card)] text-center">
+                  <div class="font-bold text-[var(--chart-4)]">Stream 3</div>
+                  <div class="text-[var(--muted-foreground)]">r3 (4 regs)</div>
+                </div>
+              </div>
+              <div class="p-2.5 rounded-lg border tint-ok text-xs">
+                <strong>🎁 意外惊喜（精度反而更高）：</strong> 分拆版要把 <code class="font-mono">Rn</code> 截断成 BF16 写回仓库再读；融合版全程 FP32 留在口袋里直接混洗，少吃一次 BF16 舍入误差！
+              </div>
+            </div>
+            <!-- 流量对比条 -->
+            <div class="space-y-1.5 text-xs">
+              <div class="flex justify-between">
+                <span>分拆 3 核总流量（含 <code class="font-mono">Rn</code> 1写2读）</span>
+                <span id="hc-bar-unf-txt" class="font-mono font-bold text-[var(--error)]"></span>
+              </div>
+              <div class="h-2.5 rounded-full bg-[var(--card)] overflow-hidden">
+                <div id="hc-bar-unf" class="h-full rounded-full bg-[var(--error)] bar-fill" style="width: 100%"></div>
+              </div>
+              <div class="flex justify-between">
+                <span>垂直融合 1 核（精确 1.00× 物理下限）</span>
+                <span id="hc-bar-fus-txt" class="font-mono font-bold text-[var(--success)]"></span>
+              </div>
+              <div class="h-2.5 rounded-full bg-[var(--card)] overflow-hidden">
+                <div id="hc-bar-fus" class="h-full rounded-full bg-[var(--success)] bar-fill" style="width: 42.8%"></div>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- 4.1B 完整低秩门控补充说明 -->
+        <div class="p-3.5 rounded-xl border border-[var(--card-border)] bg-[var(--content)] text-xs leading-relaxed flex flex-wrap items-center justify-between gap-3">
+          <div class="space-y-1 flex-1 min-w-0">
+            <div class="font-bold text-[var(--foreground)]">🧩 4.1B 完整 Qwen4 低秩动态门控链路（<code class="font-mono">hc_count=4, hc_lowrank=256, H=2048</code>）</div>
+            <p class="text-[var(--muted-foreground)]">
+              我们还在 <code class="font-mono">fusion_kernels.cu</code> 实现了完整动态门控：<strong>分拆 6 核</strong>（RMSNorm → W_down[256×8192] → SiLU/4 → W_gate[20×256] → Mix → Collapse）融合压成 <strong>2 核</strong>（核 1 把 16 KB <code class="font-mono">s_Rn</code> 留在 SMEM 里直算 W_down+SiLU/4；核 2 寄存器内算完 20 路门控权重并顺手完成 4 路混洗，零 <code class="font-mono">Rn/z/H</code> 落盘）。
+            </p>
+          </div>
+          <div class="font-mono text-right shrink-0">
+            <div class="text-[var(--error)]">分拆：6 次启动</div>
+            <div class="text-[var(--success)] font-bold">融合：2 次启动（↓3×）</div>
+          </div>
+        </div>
+      </div>
+
+      <!-- 4.2 GEMV Epilogue 融合 -->
+      <div class="bg-[var(--card)] border border-[var(--border)] rounded-xl p-4 sm:p-5 space-y-4">
+        <div class="flex flex-wrap items-start justify-between gap-3 pb-3 border-b border-[var(--card-border)]">
+          <div>
+            <div class="flex flex-wrap items-center gap-2">
+              <span class="px-2 py-0.5 rounded-full text-xs font-bold pill-ok">4.2 Epilogue 融合</span>
+              <h2 class="text-base font-bold">“炒完菜装盘前顺手撒盐”：MoE Gate&amp;Up SwiGLU + Down Residual</h2>
+            </div>
+            <p class="text-xs text-[var(--muted-foreground)] mt-1">
+              矩阵乘刚在寄存器里把最终数字算出来、准备写回显存的那一瞬间（叫 <strong>Epilogue 收尾阶段</strong>），顺手把 <code class="font-mono">Scale / Bias / SiLU×Up / Residual</code> 一起算完再落盘，彻底省掉独立激活核与残差核！
+            </p>
+          </div>
+          <div class="flex flex-wrap gap-2 text-xs">
+            <button id="ep-mode-gu" type="button" class="px-3 py-1.5 rounded-lg font-semibold border cursor-pointer">Gate&amp;Up + SwiGLU (512×2048)</button>
+            <button id="ep-mode-dn" type="button" class="px-3 py-1.5 rounded-lg font-semibold border cursor-pointer">Down + Residual (2048×512)</button>
+            <button id="ep-mode-ffn" type="button" class="px-3 py-1.5 rounded-lg font-semibold border cursor-pointer">完整 MoE FFN 链</button>
+          </div>
+        </div>
+
+        <div id="ep-detail" class="grid grid-cols-1 md:grid-cols-2 gap-4"></div>
+      </div>
+    </section>
+
+    <!-- ================================================================== -->
+    <!-- TAB 2: 4.3 256 选 8 路由单核 + 4.4 StaticArena & CUDA Graph         -->
+    <!-- ================================================================== -->
+    <section id="panel-t2" class="tab-panel hidden space-y-4">
+      <!-- 4.3 256 选 8 单核路由 -->
+      <div class="bg-[var(--card)] border border-[var(--border)] rounded-xl p-4 sm:p-5 space-y-4">
+        <div class="flex flex-wrap items-start justify-between gap-3 pb-3 border-b border-[var(--card-border)]">
+          <div>
+            <div class="flex flex-wrap items-center gap-2">
+              <span class="px-2 py-0.5 rounded-full text-xs font-bold pill-pri">4.3 路由单核融合</span>
+              <h2 class="text-base font-bold">1 个 Warp 32 兄弟，在口袋里 256 选 8（0 SMEM · 0 栅栏 · 0 spill）</h2>
+            </div>
+            <p class="text-xs text-[var(--muted-foreground)] mt-1">
+              Qwen4 每层有 <strong>256 位专家</strong>，每个字只叫醒得分最高的 <strong>8 位</strong>。因为 <code class="font-mono">256 ÷ 32 = 8</code>，正好让 1 个 Warp 的 32 个兄弟每人手里死攥 <strong>8 个独立标量寄存器（<code class="font-mono">v0..v7</code>）</strong>——不用数组不落栈，Softmax + 8 轮冠军赛 + 归一化一口气全在寄存器里做完！
+            </p>
+          </div>
+          <div class="flex flex-wrap gap-2 text-xs">
+            <button id="rt-btn-rand" type="button" class="px-3 py-1.5 rounded-lg border border-[var(--border)] bg-[var(--secondary)] cursor-pointer">🎲 换一批打分</button>
+            <button id="rt-btn-step" type="button" class="px-3 py-1.5 rounded-lg font-semibold border border-[var(--primary)] tint-pri text-[var(--primary)] cursor-pointer">单步选出下 1 名冠军</button>
+            <button id="rt-btn-auto" type="button" class="px-3 py-1.5 rounded-lg font-semibold bg-[var(--primary)] text-[var(--primary-foreground)] cursor-pointer">▶ 一键演练完整单核</button>
+          </div>
+        </div>
+
+        <div class="grid grid-cols-1 lg:grid-cols-12 gap-4 items-start">
+          <!-- 左：32 兄弟 × 8 专家 迷你网格 (展示前 64 格 + 全局冠军高亮) -->
+          <div class="lg:col-span-7 space-y-2">
+            <div class="flex items-center justify-between text-xs">
+              <span class="font-semibold">256 位专家寄存器版图（16 × 16，金色 = 已入围 Top-8，灰色 = 已淘汰/出局）</span>
+              <span id="rt-phase-badge" class="font-mono font-bold text-[var(--primary)]"></span>
+            </div>
+            <div id="rt-grid" class="grid grid-cols-16 gap-0.5"></div>
+            <p class="text-xs text-[var(--muted-foreground)]">
+              💡 <strong>防止 spill 的神来之笔：</strong> 第 <code class="font-mono">k</code> 轮（<code class="font-mono">k=0..7</code>）选出的冠军不放数组，而是直接交给 <strong><code class="font-mono">Lane k</code></strong> 用 2 个标量寄存器 <code class="font-mono">(my_top_id, my_top_w)</code> 接住！最后 Lane 0..7 做 3 次 Shuffle 就完成归一化写回！
+            </p>
+          </div>
+
+          <!-- 右：Top-8 领奖台 & 对比 -->
+          <div class="lg:col-span-5 space-y-3">
+            <div class="p-3.5 rounded-xl border border-[var(--card-border)] bg-[var(--content)] space-y-2">
+              <div class="flex items-center justify-between text-xs">
+                <span class="font-bold">🏆 Lane 0..7 寄存器领奖台（Top-8）</span>
+                <span id="rt-sum-badge" class="font-mono text-[var(--success)]"></span>
+              </div>
+              <div id="rt-podium" class="space-y-1 text-xs font-mono"></div>
+            </div>
+
+            <div class="p-3 rounded-xl border tint-ok text-xs space-y-1.5 leading-relaxed">
+              <div class="font-bold">⚡ 两种融合形态（已全部写入 <code class="font-mono">fusion_kernels.cu</code>）：</div>
+              <div>• <strong>4.3A Prefill/通用版：</strong>分拆 <strong>3 核</strong>（Softmax→Top-8→Renorm）→ 单核 <strong>1 启动</strong>（1 Warp/Token，0 B SMEM，0 barriers）。</div>
+              <div>• <strong>4.3B Decode 全融合版：</strong>把 <code class="font-mono">W_router[256×2048]</code> GEMV 也吞进来！<strong>4 核 → 1 核</strong>：32 个工队并行吃满 1 MiB 权重，最后收工的工队靠自复位原子计数 + <code class="font-mono">ld.global.cg</code> 直读 L2 顺手完成选 8（100% 兼容 CUDA Graph 反复重放）。</div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- 4.4 StaticArena + CUDA Graph -->
+      <div class="bg-[var(--card)] border border-[var(--border)] rounded-xl p-4 sm:p-5 space-y-4">
+        <div class="flex flex-wrap items-start justify-between gap-3 pb-3 border-b border-[var(--card-border)]">
+          <div>
+            <div class="flex flex-wrap items-center gap-2">
+              <span class="px-2 py-0.5 rounded-full text-xs font-bold pill-err">4.4 零分配 + CUDA Graph</span>
+              <h2 class="text-base font-bold">别每步都找房东租房！复盘 <code class="font-mono">xinfer</code> 14→107 µs 惨案与 40 层零气泡发射</h2>
+            </div>
+            <p class="text-xs text-[var(--muted-foreground)] mt-1">
+              Qwen4 有整整 <strong>40 层</strong>。在我们的 4.4 微链路里每层跑 3 个融合核（共 <strong>120 次发射 / token</strong>），点击下面切换 3 种执行模式，肉眼看清“租房阻塞”和“CPU 发射气泡”到底长啥样！
+            </p>
+          </div>
+          <button id="ag-btn-play" type="button" class="px-3.5 py-1.5 rounded-lg text-xs font-semibold bg-[var(--primary)] text-[var(--primary-foreground)] cursor-pointer">▶ 重播 3 路时间轴赛跑</button>
+        </div>
+
+        <!-- HANDOFF 实测反面教材锚点 -->
+        <div class="p-3.5 rounded-xl border tint-err text-xs leading-relaxed flex flex-wrap items-center justify-between gap-3">
+          <div class="space-y-1 flex-1 min-w-0">
+            <div class="font-bold text-[var(--error)]">🚨 来自本机 RTX 5060 Ti 实测的血泪反面教材（HANDOFF.md 已实证）：</div>
+            <p class="text-[var(--foreground)]">
+              同为 GDN 单层核，开源项目 <code class="font-mono">xinfer</code> 直接 C/FFI 调用仅需 <strong>14.27 µs</strong>；但套上 Candle 框架每步调用 <code class="font-mono">Tensor::zeros</code>（背后触发显存分配 + 清零），单层耗时直接暴涨到 <strong>107.86 µs（慢了 7.56 倍！）</strong>——93 µs 全烧在跟系统要显存、清零显存上！
+            </p>
+          </div>
+          <div class="shrink-0 font-mono text-right">
+            <div class="text-[var(--success)] font-bold">直接调用：14.27 µs</div>
+            <div class="text-[var(--error)] font-bold">动态 zeros：107.86 µs (7.56× 慢!)</div>
+          </div>
+        </div>
+
+        <!-- 3 路时间轴可视化 -->
+        <div class="space-y-3">
+          <div class="flex flex-wrap gap-2 text-xs">
+            <button data-arm="all" class="ag-arm-btn px-3 py-1.5 rounded-lg border font-semibold cursor-pointer">三路同屏对比</button>
+            <button data-arm="1" class="ag-arm-btn px-3 py-1.5 rounded-lg border font-semibold cursor-pointer">Arm 1 · 反面教材（动态 Malloc）</button>
+            <button data-arm="2" class="ag-arm-btn px-3 py-1.5 rounded-lg border font-semibold cursor-pointer">Arm 2 · StaticArena（急切发射）</button>
+            <button data-arm="3" class="ag-arm-btn px-3 py-1.5 rounded-lg border font-semibold cursor-pointer">Arm 3 · StaticArena + CUDA Graph</button>
+          </div>
+          <div id="ag-timelines" class="space-y-3"></div>
+        </div>
+
+        <!-- StaticArena 内存布局解剖 -->
+        <div class="grid grid-cols-1 md:grid-cols-3 gap-3 text-xs">
+          <div class="p-3 rounded-xl border border-[var(--card-border)] bg-[var(--content)] space-y-1">
+            <div class="font-bold text-[var(--error)]">Arm 1 · 每层租房再退房（实测 2749.6 µs）</div>
+            <div class="text-[var(--muted-foreground)]">1 个 token 触发 <strong>160 次 <code class="font-mono">cudaMalloc</code> + 160 次 <code class="font-mono">cudaMemset</code> + 160 次 <code class="font-mono">cudaFree</code></strong>，本卡 40 层实测高达 <strong>2749.6 µs（68.74 µs/层）</strong>，完美复现 <code class="font-mono">xinfer</code> 分配阻塞惨案！</div>
+          </div>
+          <div class="p-3 rounded-xl border border-[var(--card-border)] bg-[var(--content)] space-y-1">
+            <div class="font-bold text-[var(--warning)]">Arm 2 · StaticArena 大通铺（实测 899.5 µs · 3.06×）</div>
+            <div class="text-[var(--muted-foreground)]">启动一次性划好连续显存池（峰值仅 <strong>36.3 KB</strong> Ping-Pong 复用 40 层），推理期 <strong>0 次 Malloc / 0 次 Memset</strong>，立刻提速 <strong>3.06×</strong>；但 CPU 逐个提交 120 个小核，WSL2 WDDM 队列仍有逐核发射气泡。</div>
+          </div>
+          <div class="p-3 rounded-xl border border-[var(--card-border)] bg-[var(--content)] space-y-1">
+            <div class="font-bold text-[var(--success)]">Arm 3 · StaticArena + CUDA Graph（250.9 / Batched 218.0 µs · 12.44×!）</div>
+            <div class="text-[var(--muted-foreground)]">把 40 层 120 个核录成 <strong>1 张 <code class="font-mono">cudaGraphExec_t</code></strong>，单次 GraphLaunch 压至 <strong>250.9 µs（10.96×）</strong>、Batched 更达 <strong>218.0 µs（12.44× vs Dynamic，3.96× vs Eager）</strong>，输出 <code class="font-mono">max_err = 0.000000 PASS</code>！</div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ================================================================== -->
+    <!-- TAB 3: 4.5 Blackwell PDL 抢跑流水线 & Persistent 常驻核             -->
+    <!-- ================================================================== -->
+    <section id="panel-t3" class="tab-panel hidden space-y-4">
+      <div class="bg-[var(--card)] border border-[var(--border)] rounded-xl p-4 sm:p-5 space-y-4">
+        <div class="flex flex-wrap items-start justify-between gap-3 pb-3 border-b border-[var(--card-border)]">
+          <div>
+            <div class="flex flex-wrap items-center gap-2">
+              <span class="px-2 py-0.5 rounded-full text-xs font-bold pill-pri">4.5 Blackwell 专属黑科技</span>
+              <h2 class="text-base font-bold">Blackwell PDL 抢跑发令枪（<code class="font-mono">griddepcontrol</code>）vs 常驻大核（Persistent）</h2>
+            </div>
+            <p class="text-xs text-[var(--muted-foreground)] mt-1">
+              场景：<strong>16 层低秩残差链</strong>（<code class="font-mono">RMSNorm(2048) → Down[256×2048]+SiLU → Up[2048×256]+Residual</code>，共 <strong>32 MiB 权重、48 个阶段</strong>）。点下面切换 4 种调度模式，亲眼看懂为什么“提前拉发令枪”能隐藏启动延迟，以及为什么<strong>拉早了反而会撞车变慢</strong>！
+            </p>
+          </div>
+          <div class="flex flex-wrap gap-2 text-xs">
+            <button id="pdl-play" type="button" class="px-3.5 py-1.5 rounded-lg font-semibold bg-[var(--primary)] text-[var(--primary-foreground)] cursor-pointer">▶ 播放时间游标</button>
+          </div>
+        </div>
+
+        <!-- 4 种调度模式选择器 -->
+        <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2 text-xs">
+          <button data-pdl="seq" class="pdl-mode-btn text-left p-3 rounded-xl border cursor-pointer tile-anim">
+            <div class="font-bold">1. 普通串行（Sequential）</div>
+            <div class="text-[var(--muted-foreground)] mt-0.5">48 次独立启动，上家 100% 退场下家才进门</div>
+            <div class="font-mono mt-1 text-[var(--muted-foreground)]">核间空窗 + 冷等权重</div>
+          </button>
+          <button data-pdl="pdl_opt" class="pdl-mode-btn text-left p-3 rounded-xl border cursor-pointer tile-anim">
+            <div class="font-bold text-[var(--success)]">2. Blackwell PDL 黄金版</div>
+            <div class="text-[var(--muted-foreground)] mt-0.5">短核早拉枪、重核晚拉枪 + 闸前预取权重</div>
+            <div class="font-mono mt-1 text-[var(--success)]">空闲 SM 抢跑搬权重！</div>
+          </button>
+          <button data-pdl="pdl_bad" class="pdl-mode-btn text-left p-3 rounded-xl border cursor-pointer tile-anim">
+            <div class="font-bold text-[var(--error)]">3. PDL 入口误拉枪（反面教材）</div>
+            <div class="text-[var(--muted-foreground)] mt-0.5">流式重核一进门就放行下家</div>
+            <div class="font-mono mt-1 text-[var(--error)]">两军抢 GDDR7 带宽撞车！</div>
+          </button>
+          <button data-pdl="coop" class="pdl-mode-btn text-left p-3 rounded-xl border cursor-pointer tile-anim">
+            <div class="font-bold text-[var(--primary)]">4. Persistent 常驻核</div>
+            <div class="text-[var(--muted-foreground)] mt-0.5">72 工队常驻 36 SM，1 次启动跑完 16 层</div>
+            <div class="font-mono mt-1 text-[var(--primary)]">0 次重启 · 硬件 grid.sync</div>
+          </button>
+        </div>
+
+        <!-- 动画甘特图 + 36 SM 实时占用视图 -->
+        <div class="grid grid-cols-1 lg:grid-cols-12 gap-4 items-start">
+          <div class="lg:col-span-8 space-y-3 p-4 rounded-xl border border-[var(--card-border)] bg-[var(--content)]">
+            <div class="flex items-center justify-between text-xs">
+              <span class="font-bold">单层 3 阶段 GPU 车间甘特图（横轴 = 时间进程）</span>
+              <span id="pdl-time-readout" class="font-mono font-semibold text-[var(--primary)]"></span>
+            </div>
+            <div id="pdl-gantt" class="space-y-2.5"></div>
+            <div class="flex flex-wrap gap-3 pt-2 border-t border-[var(--card-border)] text-xs text-[var(--muted-foreground)]">
+              <span class="inline-flex items-center gap-1.5"><span class="w-3 h-3 rounded-sm inline-block bg-[var(--chart-1)]"></span>RMSNorm (仅 1 CTA)</span>
+              <span class="inline-flex items-center gap-1.5"><span class="w-3 h-3 rounded-sm inline-block bg-[var(--chart-4)]"></span>闸前抢跑预取权重 W</span>
+              <span class="inline-flex items-center gap-1.5"><span class="w-3 h-3 rounded-sm inline-block bg-[var(--chart-2)]"></span>Down+SiLU / Up+Res 主计算</span>
+              <span class="inline-flex items-center gap-1.5"><span class="w-3 h-3 rounded-sm inline-block bg-[var(--error)]"></span>核间清场空窗 / 带宽撞车</span>
+            </div>
+          </div>
+
+          <div class="lg:col-span-4 space-y-3">
+            <div class="p-3.5 rounded-xl border border-[var(--card-border)] bg-[var(--content)] space-y-2">
+              <div class="flex items-center justify-between text-xs">
+                <span class="font-bold">36 个 SM 车间实时快照</span>
+                <span id="pdl-sm-stat" class="font-mono text-[var(--primary)]"></span>
+              </div>
+              <div id="pdl-sm-grid" class="grid grid-cols-6 gap-1"></div>
+            </div>
+            <div id="pdl-explain" class="p-3.5 rounded-xl border text-xs leading-relaxed"></div>
+          </div>
+        </div>
+
+        <!-- PDL 两大硬件保命铁律卡片 -->
+        <div class="grid grid-cols-1 md:grid-cols-2 gap-3 text-xs">
+          <div class="p-3.5 rounded-xl border tint-pri space-y-1 leading-relaxed">
+            <div class="font-bold">🛡️ 铁律 ①（防编译器偷跑）：<code class="font-mono">griddepcontrol.wait</code> + <code class="font-mono">ld.global.cg</code></div>
+            <p class="text-[var(--muted-foreground)]">
+              Blackwell 上如果把上家输出标成 <code class="font-mono">const __restrict__</code>，编译器会发只读缓存加载 <code class="font-mono">LDG.E.CONSTANT</code> 并把它<strong>偷偷提到 <code class="font-mono">griddepcontrol.wait</code>（SASS <code class="font-mono">ACQBULK</code>）之前</strong>导致读到旧数据！我们在 <code class="font-mono">fusion_kernels.cu</code> 中对所有依赖输入严格使用内联 PTX <code class="font-mono">ld.global.cg.v4.u32</code>，锁死顺序且直读一致 L2！
+            </p>
+          </div>
+          <div class="p-3.5 rounded-xl border tint-ok space-y-1 leading-relaxed">
+            <div class="font-bold">🛡️ 铁律 ②（兜底无协作常驻）：8 专家 Cross-Wave 常驻核</div>
+            <p class="text-[var(--muted-foreground)]">
+              除了 16 层协作常驻核（<code class="font-mono">cudaLaunchCooperativeKernel</code> + <code class="font-mono">grid.sync()</code>），我们还额外实现了<strong>不依赖协作启动的 72-CTA 常驻核</strong>（<code class="font-mono">moe_gate_up_swiglu_persistent</code>）：固定 72 个工队在 36 SM 上跨波次吞掉 8 个 MoE 专家的全部 4096 行，任何驱动下都能消除 8 次单专家启动之间的尾波空隙！
+            </p>
+          </div>
+        </div>
+      </div>
+
+      <!-- 4.1 ~ 4.5 真卡实测成绩单 -->
+      <div class="bg-[var(--card)] border border-[var(--border)] rounded-xl p-4 sm:p-5 space-y-3">
+        <div class="flex flex-wrap items-center justify-between gap-2">
+          <h3 class="text-sm font-bold">📊 第 4 关本机 RTX 5060 Ti 16 GB 实测成绩单（<code class="font-mono">bench_fusion</code> · 全员 0 B stack / 0 spill）</h3>
+          <span class="px-2.5 py-0.5 rounded-full text-xs font-semibold pill-ok">✅ 全部 4 道门禁 GREEN PASS</span>
+        </div>
+        <div class="overflow-x-auto">
+          <table class="w-full text-xs border-collapse">
+            <thead>
+              <tr class="border-b border-[var(--border)] text-[var(--muted-foreground)] text-left">
+                <th class="py-2 px-2">节点</th>
+                <th class="py-2 px-2">打擂台对象（同场对比）</th>
+                <th class="py-2 px-2">ptxas -v 资源体检</th>
+                <th class="py-2 px-2">精度门禁</th>
+                <th class="py-2 px-2">RTX 5060 Ti 冷 L2 CUDA Graph 实测</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr class="border-b border-[var(--card-border)]">
+                <td class="py-2 px-2 font-mono font-bold">4.1</td>
+                <td class="py-2 px-2">4-Stream HC + RMSNorm（3→1 核；低秩 6→2 核）</td>
+                <td class="py-2 px-2 font-mono">80/40 regs · 0 spill</td>
+                <td class="py-2 px-2"><span class="px-2 py-0.5 rounded-full pill-ok font-semibold">cos=0.999999 PASS</span></td>
+                <td class="py-2 px-2 font-mono text-[var(--success)]">T=1: 7.95→<strong>4.10 µs (1.94×)</strong>；T=512: 61.04→<strong>37.76 µs (1.62×, 501.4 GB/s)</strong>；T=1024: 151.20→<strong>86.06 µs (1.76×)</strong>；低秩 24.53→<strong>20.54 µs (1.19×)</strong></td>
+              </tr>
+              <tr class="border-b border-[var(--card-border)]">
+                <td class="py-2 px-2 font-mono font-bold">4.2</td>
+                <td class="py-2 px-2">MoE Gate&amp;Up SwiGLU &amp; Down+Res（5→2 核）</td>
+                <td class="py-2 px-2 font-mono">40/39 regs · 0 spill</td>
+                <td class="py-2 px-2"><span class="px-2 py-0.5 rounded-full pill-ok font-semibold">cos=0.999999 PASS</span></td>
+                <td class="py-2 px-2 font-mono text-[var(--success)]">B=1 Gate&amp;Up 18.46→<strong>14.34 µs (1.29×)</strong>, FFN 26.51→<strong>22.53 µs (1.18×)</strong>；B=8 Gate&amp;Up <strong>358.9 GB/s (93.7% MBU)</strong>, FFN <strong>354.7 GB/s (92.6% MBU)</strong></td>
+              </tr>
+              <tr class="border-b border-[var(--card-border)]">
+                <td class="py-2 px-2 font-mono font-bold">4.3</td>
+                <td class="py-2 px-2">256 专家 Router + Softmax + Top-8 + 归一（3/4→1 核）</td>
+                <td class="py-2 px-2 font-mono">48/47 regs · 0B SMEM · 0 spill</td>
+                <td class="py-2 px-2"><span class="px-2 py-0.5 rounded-full pill-ok font-semibold">0/32768 失配 PASS</span></td>
+                <td class="py-2 px-2 font-mono text-[var(--success)]">4.3A T=1 6.10→<strong>4.10 µs (1.49×)</strong>, T=512 9.89→<strong>6.14 µs (1.61× / Warm 1.80×)</strong>, T=4096 <strong>1.64×</strong>；4.3B 全融合 12.27→<strong>10.86 µs (Warm 1.34×)</strong></td>
+              </tr>
+              <tr class="border-b border-[var(--card-border)]">
+                <td class="py-2 px-2 font-mono font-bold">4.4</td>
+                <td class="py-2 px-2">40 层 120 核链（Dynamic vs Arena vs +Graph）</td>
+                <td class="py-2 px-2 font-mono">峰值 Arena 36.3 KB · 0 spill</td>
+                <td class="py-2 px-2"><span class="px-2 py-0.5 rounded-full pill-ok font-semibold">max_err=0 PASS</span></td>
+                <td class="py-2 px-2 font-mono text-[var(--success)]">Dynamic 2749.6 µs → Arena Eager <strong>899.5 µs (3.06×)</strong> → Graph <strong>250.9 µs (10.96×)</strong> / Batched <strong>218.0 µs (12.44× vs Dyn, 3.96× vs Eager!)</strong></td>
+              </tr>
+              <tr>
+                <td class="py-2 px-2 font-mono font-bold">4.5</td>
+                <td class="py-2 px-2">Blackwell PDL（16L 链）&amp; Persistent / 8 专家跨波次</td>
+                <td class="py-2 px-2 font-mono">44/38 regs · 0 spill · PDL=YES</td>
+                <td class="py-2 px-2"><span class="px-2 py-0.5 rounded-full pill-ok font-semibold">diff=0.000000 PASS</span></td>
+                <td class="py-2 px-2 font-mono text-[var(--success)]">16L Eager 392.7→Coop Persistent <strong>231.9 µs (1.69×)</strong>；Graph Seq <strong>163.4 µs</strong> vs PDL Opt 163.9 / Bad 164.7 µs；8 专家 98.54→<strong>90.90 µs (370.3 GB/s, 96.7% MBU!)</strong></td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+
+    <!-- 底部翻页 -->
+    <footer class="v-pager">
+      <a class="v-pager-link" href="./24_stage3_gdn_qsa_visual.html">← 上一节：24 · 第 3 关 GDN 与 QSA 稀疏注意力</a>
+      <a class="v-pager-link" href="./index.html">📚 全部 26 个互动图解</a>
+      <a class="v-pager-link" href="./26_stage5_qwen4_40l_system.html">下一节：26 · 第 5 关 16 GB 40 层整机系统 →</a>
+    </footer>
+  </div>
+
+  <script>
+    // =========================================================================
+    // 顶部 Tab 切换
+    // =========================================================================
+    const tabBtns = document.querySelectorAll('.tab-btn');
+    const tabPanels = document.querySelectorAll('.tab-panel');
+    let activeTab = 't1';
+
+    function switchTab(id) {
+      activeTab = id;
+      tabBtns.forEach((btn) => {
+        const on = btn.dataset.tab === id;
+        btn.className = 'tab-btn px-3.5 py-2 rounded-t-lg text-sm font-semibold border-b-2 cursor-pointer ' + (
+          on
+            ? 'border-[var(--primary)] text-[var(--primary)] bg-[var(--card)]'
+            : 'border-transparent text-[var(--muted-foreground)] hover:text-[var(--foreground)]'
+        );
+      });
+      tabPanels.forEach((p) => {
+        if (p.id === 'panel-' + id) p.classList.remove('hidden');
+        else p.classList.add('hidden');
+      });
+    }
+    tabBtns.forEach((btn) => {
+      btn.addEventListener('click', () => switchTab(btn.dataset.tab));
+    });
+    switchTab('t1');
+
+    // =========================================================================
+    // LAB 4.1: Hyper-Connections (hc=4, H=2048) + RMSNorm 垂直融合动画
+    // =========================================================================
+    let hcMode = 'fus'; // 'unf' | 'fus'
+    let hcT = 512;
+    let hcStep = 0;
+    let hcTimer = null;
+
+    const HC_UNF_STEPS = [
+      { title: '核 1 · Per-Stream RMSNorm', badge: '读 R_in → 写 Rn 落盘！', focus: ['rin', 'rn'], regs: false, trafficFactor: 2.0,
+        desc: '先把 4 路 R_in 从大仓库读进来做完 RMSNorm，然后把整份中间结果 Rn[T,4,2048] 原封不动写回大仓库！' },
+      { title: '核 2 · 4×4 HC 残差混洗', badge: '再读 Rn → 写 R_out', focus: ['rn', 'rout'], regs: false, trafficFactor: 4.0,
+        desc: '重新启动第 2 个核，又把刚刚落盘的 Rn 从大仓库扛出来一遍，乘完 4×4 矩阵后写回 R_out。' },
+      { title: '核 3 · 4→1 分支聚合', badge: '第 3 次碰 Rn → 写 x_out', focus: ['rn', 'xout'], regs: false, trafficFactor: 5.25,
+        desc: '第 3 个核再次把 Rn 从大仓库扛出来，聚合成 1 路 x_out。中间张量 Rn 白白多走了 1 次写 + 2 次读，整整浪费 57% 显存带宽！' }
+    ];
+
+    const HC_FUS_STEPS = [
+      { title: '单核步骤 ① · 128-bit 一次抓进随身口袋', badge: '只读 1 遍 R_in', focus: ['rin'], regs: true, trafficFactor: 1.0,
+        desc: '每个 Block 256 个工人，每人用 128-bit uint4 一次性把 4 路的 8 颗 BF16 全塞进 16 个随身口袋（寄存器），彻底不再回头读 R_in！' },
+      { title: '单核步骤 ② · Warp Shuffle 口袋算 RMSNorm + HC 混洗', badge: '0 仓库访问！', focus: [], regs: true, trafficFactor: 1.0,
+        desc: '32 人小队靠硬件交叉开关（__shfl_xor_sync）算出 4 路平方和与 inv_rms，全程 FP32 在口袋里顺手乘完 gamma、4×4 混洗和 4→1 聚合——中间张量 Rn 根本不需要存在！' },
+      { title: '单核步骤 ③ · 128-bit 一次写回最终结果', badge: '只写 R_out + x_out', focus: ['rout', 'xout'], regs: true, trafficFactor: 2.25,
+        desc: '把最终的 R_out 和 x_out 一次性 128-bit 写回大仓库收工！总流量精确压到 1.00× 物理下限，比 3 核分拆版狂省 2.33 倍显存搬运！' }
+    ];
+
+    function formatMB(bytes) {
+      if (bytes < 1024 * 1024) return (bytes / 1024).toFixed(1) + ' KB';
+      return (bytes / 1e6).toFixed(2) + ' MB';
+    }
+
+    function renderHC() {
+      const S = 4;
+      const H = 2048;
+      const bytesR = hcT * S * H * 2;
+      const bytesX = hcT * H * 2;
+      const bytesMeta = S * H * 2 + hcT * 20 * 4;
+      const minBytes = 2 * bytesR + bytesX + bytesMeta;
+      const unfBytes = minBytes + 3 * bytesR;
+
+      document.getElementById('hc-sz-rin').textContent = formatMB(bytesR);
+      document.getElementById('hc-sz-rout').textContent = formatMB(bytesR);
+      document.getElementById('hc-sz-xout').textContent = formatMB(bytesX);
+
+      const rnBox = document.getElementById('hc-box-rn');
+      const rnSz = document.getElementById('hc-sz-rn');
+      if (hcMode === 'fus') {
+        rnBox.className = 'p-2 rounded-lg border border-dashed border-[var(--success)] tint-ok flex justify-between tile-anim opacity-70';
+        rnSz.textContent = '0 B（已消灭！）';
+        rnSz.className = 'font-mono font-bold text-[var(--success)]';
+      } else {
+        rnBox.className = 'p-2 rounded-lg border border-dashed border-[var(--error)] tint-err flex justify-between tile-anim';
+        rnSz.textContent = formatMB(bytesR) + ' × 3次进出!';
+        rnSz.className = 'font-mono font-bold text-[var(--error)]';
+      }
+
+      document.getElementById('hc-btn-unf').className = 'px-3 py-1.5 rounded-lg font-semibold border cursor-pointer ' + (
+        hcMode === 'unf' ? 'tint-err text-[var(--error)]' : 'border-[var(--border)] bg-[var(--secondary)] text-[var(--muted-foreground)]'
+      );
+      document.getElementById('hc-btn-fus').className = 'px-3 py-1.5 rounded-lg font-semibold border cursor-pointer ' + (
+        hcMode === 'fus' ? 'tint-ok text-[var(--success)]' : 'border-[var(--border)] bg-[var(--secondary)] text-[var(--muted-foreground)]'
+      );
+
+      document.querySelectorAll('.hc-t-btn').forEach((b) => {
+        const on = Number(b.dataset.t) === hcT;
+        b.className = 'hc-t-btn px-2.5 py-1 rounded-md border cursor-pointer font-mono ' + (
+          on ? 'tint-pri text-[var(--primary)] font-bold' : 'border-[var(--border)] bg-[var(--card)] text-[var(--muted-foreground)]'
+        );
+      });
+
+      const steps = hcMode === 'fus' ? HC_FUS_STEPS : HC_UNF_STEPS;
+      const cur = steps[hcStep % steps.length];
+      document.getElementById('hc-step-label').textContent =
+        (hcMode === 'fus' ? '融合 1 核' : '分拆 3 核') + ' · 第 ' + (hcStep + 1) + ' / ' + steps.length + ' 步';
+
+      // Highlight warehouse boxes
+      ['rin', 'rn', 'rout', 'xout'].forEach((k) => {
+        const el = document.getElementById('hc-box-' + k);
+        el.classList.remove('pulse-ring', 'pulse-err', 'pulse-ok');
+        if (cur.focus.indexOf(k) !== -1) {
+          el.classList.add(hcMode === 'fus' ? 'pulse-ok' : 'pulse-err');
+        }
+      });
+
+      // Highlight registers
+      for (let i = 0; i < 4; i++) {
+        const regEl = document.getElementById('hc-reg-' + i);
+        regEl.className = 'p-2 rounded-lg border text-center tile-anim ' + (
+          cur.regs ? 'tint-pri pulse-ring' : 'border-[var(--card-border)] bg-[var(--card)] opacity-60'
+        );
+      }
+
+      // Render step buttons
+      const list = document.getElementById('hc-steps-list');
+      list.innerHTML = '';
+      steps.forEach((st, idx) => {
+        const active = idx === hcStep;
+        const btn = document.createElement('button');
+        btn.type = 'button';
+        btn.className = 'w-full text-left p-2.5 rounded-lg border cursor-pointer tile-anim ' + (
+          active
+            ? (hcMode === 'fus' ? 'tint-ok' : 'tint-err')
+            : 'border-[var(--card-border)] bg-[var(--content)] opacity-75'
+        );
+        btn.innerHTML =
+          '<div class="flex items-center justify-between gap-2">' +
+            '<span class="font-bold">' + st.title + '</span>' +
+            '<span class="font-mono text-[var(--muted-foreground)]">' + st.badge + '</span>' +
+          '</div>';
+        btn.onclick = () => { hcStep = idx; renderHC(); };
+        list.appendChild(btn);
+      });
+
+      const exp = document.getElementById('hc-explain');
+      exp.className = 'p-3 rounded-lg border text-xs leading-relaxed ' + (hcMode === 'fus' ? 'tint-ok' : 'tint-err');
+      exp.textContent = cur.desc;
+
+      const curCum = Math.round(cur.trafficFactor * bytesR) + (hcStep === 2 ? bytesMeta : 0);
+      document.getElementById('hc-traffic-cur').textContent = formatMB(hcStep === 2 ? (hcMode === 'fus' ? minBytes : unfBytes) : curCum);
+      document.getElementById('hc-traffic-cur').className = 'font-mono font-bold ' + (hcMode === 'fus' ? 'text-[var(--success)]' : 'text-[var(--error)]');
+      document.getElementById('hc-traffic-min').textContent = formatMB(minBytes);
+
+      const ratio = unfBytes / minBytes;
+      document.getElementById('hc-bar-unf-txt').textContent = formatMB(unfBytes) + ' (' + ratio.toFixed(2) + '× 理论值)';
+      document.getElementById('hc-bar-fus-txt').textContent = formatMB(minBytes) + ' (1.00× 省 ' + ratio.toFixed(2) + '×)';
+      document.getElementById('hc-bar-fus').style.width = ((minBytes / unfBytes) * 100).toFixed(1) + '%';
+    }
+
+    document.getElementById('hc-btn-unf').onclick = () => { hcMode = 'unf'; hcStep = 0; renderHC(); };
+    document.getElementById('hc-btn-fus').onclick = () => { hcMode = 'fus'; hcStep = 0; renderHC(); };
+    document.querySelectorAll('.hc-t-btn').forEach((b) => {
+      b.onclick = () => { hcT = Number(b.dataset.t); renderHC(); };
+    });
+    document.getElementById('hc-btn-play').onclick = () => {
+      if (hcTimer) { clearInterval(hcTimer); hcTimer = null; }
+      hcStep = 0;
+      renderHC();
+      hcTimer = setInterval(() => {
+        hcStep++;
+        if (hcStep >= 3) {
+          hcStep = 2;
+          clearInterval(hcTimer);
+          hcTimer = null;
+        }
+        renderHC();
+      }, 1100);
+    };
+    renderHC();
+
+    // =========================================================================
+    // LAB 4.2: Epilogue 融合卡片切换
+    // =========================================================================
+    const EP_DATA = {
+      gu: {
+        unfTitle: '🔴 分拆版：3 次核启动（Gate → Up → SwiGLU）',
+        unfBullets: [
+          '核 1 算完 Gate 矩阵乘（512×2048），把 buf_gate[512] 写回显存；',
+          '核 2 又把输入向量 x[2048] 重新从显存读一遍，算 Up 后把 buf_up[512] 写回显存；',
+          '核 3 再次起核，把 buf_gate 与 buf_up 读回算 SiLU(g*s+b)*u。',
+          '多付 2 次核启动延迟 + x 搬运翻倍 + 2 个中间张量落盘！'
+        ],
+        fusTitle: '🟢 Epilogue 融合版：1 次核启动（moe_gate_up_swiglu_fused）',
+        fusBullets: [
+          '每个 Warp 负责 1 行输出：左手把 uint4 xv 从显存抓进来 1 次，同时喂给 W_gate 与 W_up 两口锅；',
+          'Warp Shuffle 寄存器规约出 acc_g 和 acc_u（0 SMEM、0 栅栏）；',
+          'lane 0 写回前顺手在口袋里算完 g = fmaf(acc_g, sg, bg)、u = fmaf(acc_u, su, bu)、silu(g)*u；',
+          '0 中间张量落盘，同时支持 B=1 单专家与 B=8 激活专家（32 MiB 满载冷 L2）！'
+        ]
+      },
+      dn: {
+        unfTitle: '🔴 分拆版：2 次核启动（Down GEMV → Scale+Bias+Residual）',
+        unfBullets: [
+          '核 1 算完 Down（2048×512），把临时结果 buf_y[2048] 写回显存；',
+          '核 2 重新起核，把 buf_y 和旧残差 residual 都读出来做加权相加再写回 y_out。',
+          '白白多起 1 个小核 + 中间向量来回倒腾。'
+        ],
+        fusTitle: '🟢 Epilogue 融合版：1 次核启动（moe_down_residual_fused）',
+        fusBullets: [
+          '沿用第 1 关冠军 SmallBlk(W=2) 布局，128-bit 向量化 + Warp Shuffle 算完 acc；',
+          'lane 0 在寄存器写回前顺手读 1 次 residual[row]，直接算 fmaf(alpha, acc*scale+bias, residual)；',
+          '零中间缓冲区、0 B SMEM、0 barriers、0 spill！'
+        ]
+      },
+      ffn: {
+        unfTitle: '🔴 完整 MoE FFN 分拆链：5 次核启动',
+        unfBullets: [
+          '① Gate GEMV → ② Up GEMV → ③ Bias+Scale+SwiGLU → ④ Down GEMV → ⑤ Scale+Bias+Residual；',
+          '3 个中间张量（buf_gate, buf_up, buf_y）落盘又读回；',
+          '每层 MoE 都要白白承受 3 次额外核启动与显存往返。'
+        ],
+        fusTitle: '🟢 完整 MoE FFN 融合链：仅 2 次核启动（↓2.5×）',
+        fusBullets: [
+          '① moe_gate_up_swiglu_fused（把前 3 核焊成 1 核）→ ② moe_down_residual_fused（把后 2 核焊成 1 核）；',
+          '只在 Gate&Up → Down 之间传递唯一必需的隐藏激活 h[512]；',
+          '与 FP64 裁判逐项对齐，同时直接提供给第 5 关系统集成复用！'
+        ]
+      }
+    };
+
+    let epMode = 'gu';
+    function renderEp() {
+      ['gu', 'dn', 'ffn'].forEach((k) => {
+        const b = document.getElementById('ep-mode-' + k);
+        b.className = 'px-3 py-1.5 rounded-lg font-semibold border cursor-pointer ' + (
+          epMode === k ? 'tint-pri text-[var(--primary)]' : 'border-[var(--border)] bg-[var(--secondary)] text-[var(--muted-foreground)]'
+        );
+      });
+      const d = EP_DATA[epMode];
+      const box = document.getElementById('ep-detail');
+      box.innerHTML =
+        '<div class="p-4 rounded-xl border tint-err space-y-2 text-xs leading-relaxed">' +
+          '<div class="font-bold text-sm text-[var(--error)]">' + d.unfTitle + '</div>' +
+          '<ul class="space-y-1.5 pl-3">' + d.unfBullets.map((x) => '<li>• ' + x + '</li>').join('') + '</ul>' +
+        '</div>' +
+        '<div class="p-4 rounded-xl border tint-ok space-y-2 text-xs leading-relaxed">' +
+          '<div class="font-bold text-sm text-[var(--success)]">' + d.fusTitle + '</div>' +
+          '<ul class="space-y-1.5 pl-3">' + d.fusBullets.map((x) => '<li>• ' + x + '</li>').join('') + '</ul>' +
+        '</div>';
+    }
+    document.getElementById('ep-mode-gu').onclick = () => { epMode = 'gu'; renderEp(); };
+    document.getElementById('ep-mode-dn').onclick = () => { epMode = 'dn'; renderEp(); };
+    document.getElementById('ep-mode-ffn').onclick = () => { epMode = 'ffn'; renderEp(); };
+    renderEp();
+
+    // =========================================================================
+    // LAB 4.3: 256 选 8 单核路由交互模拟
+    // =========================================================================
+    let rtLogits = [];
+    let rtProbs = [];
+    let rtSorted = [];
+    let rtPicked = 0; // 0 = raw, 1..8 = picking top-k, 9 = renorm done
+    let rtTimer = null;
+
+    function initRouterData(seed) {
+      let s = seed >>> 0;
+      function nextF() {
+        s = (s * 1664525 + 1013904223) >>> 0;
+        return (s / 4294967296) * 8.0 - 4.0;
+      }
+      rtLogits = [];
+      for (let i = 0; i < 256; i++) {
+        rtLogits.push(Math.round(nextF() * 100) / 100);
+      }
+      // Boost 8 scattered experts so visual contrast is crisp
+      for (let b = 0; b < 8; b++) {
+        const idx = ((seed * 7 + b * 31) % 256);
+        rtLogits[idx] += 3.2 + (7 - b) * 0.28;
+      }
+      const maxL = Math.max.apply(null, rtLogits);
+      const exps = rtLogits.map((v) => Math.exp(v - maxL));
+      const sumE = exps.reduce((a, b) => a + b, 0);
+      rtProbs = exps.map((v) => v / sumE);
+      rtSorted = rtProbs.map((p, id) => ({ id: id, prob: p, lane: id & 31, regSlot: id >> 5 }))
+        .sort((a, b) => (b.prob !== a.prob ? b.prob - a.prob : a.id - b.id));
+      rtPicked = 0;
+      renderRouter();
+    }
+
+    function renderRouter() {
+      const grid = document.getElementById('rt-grid');
+      grid.innerHTML = '';
+      const pickedCount = Math.min(rtPicked, 8);
+      const pickedMap = new Map();
+      for (let k = 0; k < pickedCount; k++) {
+        pickedMap.set(rtSorted[k].id, k);
+      }
+
+      const phaseBadge = document.getElementById('rt-phase-badge');
+      if (rtPicked === 0) phaseBadge.textContent = '阶段 ①：Softmax 已在寄存器完成（0 SMEM）';
+      else if (rtPicked <= 8) phaseBadge.textContent = '阶段 ②：Warp-Argmax 淘汰赛第 ' + rtPicked + ' / 8 轮';
+      else phaseBadge.textContent = '阶段 ③：Lane 0..7 归一化完成（sum = 1.0000）';
+
+      for (let e = 0; e < 256; e++) {
+        const div = document.createElement('div');
+        const rank = pickedMap.has(e) ? pickedMap.get(e) : -1;
+        if (rank >= 0) {
+          div.className = 'expert-cell font-mono font-bold ' + (
+            rank === pickedCount - 1 && rtPicked <= 8 ? 'tint-war text-[var(--warning)] pulse-war' : 'tint-ok text-[var(--success)]'
+          );
+          div.textContent = '#' + (rank + 1);
+          div.title = '专家 E' + e + ' (Lane ' + (e & 31) + ' 的 v' + (e >> 5) + ') · prob=' + rtProbs[e].toFixed(4);
+        } else {
+          div.className = 'expert-cell font-mono text-[var(--muted-foreground)] bg-[var(--content)] opacity-65';
+          div.textContent = String(e);
+          div.title = '专家 E' + e + ' (Lane ' + (e & 31) + ' 的 v' + (e >> 5) + ') · prob=' + rtProbs[e].toFixed(4);
+        }
+        grid.appendChild(div);
+      }
+
+      const podium = document.getElementById('rt-podium');
+      podium.innerHTML = '';
+      let rawSum = 0;
+      for (let k = 0; k < pickedCount; k++) rawSum += rtSorted[k].prob;
+      const isNorm = rtPicked >= 9;
+      document.getElementById('rt-sum-badge').textContent =
+        pickedCount === 0 ? '等待选出冠军...' :
+        isNorm ? '归一化总和 = 1.0000 ✓' : ('当前 Top-' + pickedCount + ' 概率和 = ' + rawSum.toFixed(4));
+
+      if (pickedCount === 0) {
+        podium.innerHTML = '<div class="text-[var(--muted-foreground)] py-2">点击「单步选出下 1 名冠军」或「一键演练」观察 32 兄弟如何用 5 次 Shuffle 选出每轮第 1 名！</div>';
+      } else {
+        for (let k = 0; k < pickedCount; k++) {
+          const item = rtSorted[k];
+          const w = isNorm ? (item.prob / rawSum) : item.prob;
+          const row = document.createElement('div');
+          row.className = 'flex items-center justify-between gap-2 p-1.5 rounded-md border ' + (
+            isNorm ? 'tint-ok' : 'border-[var(--card-border)] bg-[var(--card)]'
+          );
+          row.innerHTML =
+            '<span><strong>Lane ' + k + '</strong> ← 专家 <strong>E' + String(item.id).padStart(3, '0') + '</strong> <span class="text-[var(--muted-foreground)]">(来自 L' + item.lane + '.v' + item.regSlot + ')</span></span>' +
+            '<span class="font-bold ' + (isNorm ? 'text-[var(--success)]' : 'text-[var(--primary)]') + '">' + (w * 100).toFixed(2) + '%</span>';
+          podium.appendChild(row);
+        }
+      }
+    }
+
+    let rtSeed = 42;
+    document.getElementById('rt-btn-rand').onclick = () => {
+      if (rtTimer) { clearInterval(rtTimer); rtTimer = null; }
+      rtSeed += 13;
+      initRouterData(rtSeed);
+    };
+    document.getElementById('rt-btn-step').onclick = () => {
+      if (rtTimer) { clearInterval(rtTimer); rtTimer = null; }
+      rtPicked = (rtPicked >= 9) ? 0 : (rtPicked + 1);
+      renderRouter();
+    };
+    document.getElementById('rt-btn-auto').onclick = () => {
+      if (rtTimer) { clearInterval(rtTimer); rtTimer = null; }
+      rtPicked = 0;
+      renderRouter();
+      rtTimer = setInterval(() => {
+        rtPicked++;
+        renderRouter();
+        if (rtPicked >= 9) {
+          clearInterval(rtTimer);
+          rtTimer = null;
+        }
+      }, 360);
+    };
+    initRouterData(rtSeed);
+
+    // =========================================================================
+    // LAB 4.4: 40 层微链路 StaticArena + CUDA Graph 时间轴对比
+    // =========================================================================
+    let agArmFilter = 'all';
+    let agProgress = 100;
+    let agTimer = null;
+
+    const AG_ARMS = [
+      {
+        id: '1',
+        title: 'Arm 1 · 反面教材：每层 cudaMalloc + cudaMemset + cudaFree',
+        tag: '实测 2749.6 µs (68.74 µs/L) · 160 次分配+清零',
+        tagClass: 'pill-err',
+        segs: [
+          { l: 0,  w: 14, c: 'var(--error)', txt: 'Malloc/Zero' },
+          { l: 14, w: 3,  c: 'var(--success)', txt: '算' },
+          { l: 17, w: 8,  c: 'var(--error)', txt: 'Free' },
+          { l: 25, w: 14, c: 'var(--error)', txt: 'Malloc/Zero' },
+          { l: 39, w: 3,  c: 'var(--success)', txt: '算' },
+          { l: 42, w: 8,  c: 'var(--error)', txt: 'Free' },
+          { l: 50, w: 14, c: 'var(--error)', txt: 'Malloc/Zero' },
+          { l: 64, w: 3,  c: 'var(--success)', txt: '算' },
+          { l: 67, w: 8,  c: 'var(--error)', txt: 'Free' },
+          { l: 75, w: 14, c: 'var(--error)', txt: 'Malloc/Zero' },
+          { l: 89, w: 3,  c: 'var(--success)', txt: '算' },
+          { l: 92, w: 8,  c: 'var(--error)', txt: 'Free' }
+        ],
+        note: '几乎全被红色“租房+打扫+退房”堵满！绿色真正干活的时间微乎其微。'
+      },
+      {
+        id: '2',
+        title: 'Arm 2 · 零分配 StaticArena（急切逐个发射 120 个核）',
+        tag: '实测 899.5 µs (3.06×) · 峰值 36.3 KB · 仍留 120 次气泡',
+        tagClass: 'pill-war',
+        segs: [
+          { l: 0,  w: 4, c: 'var(--warning)', txt: '发' },
+          { l: 4,  w: 4, c: 'var(--success)', txt: 'L0' },
+          { l: 8,  w: 4, c: 'var(--warning)', txt: '发' },
+          { l: 12, w: 4, c: 'var(--success)', txt: 'L1' },
+          { l: 16, w: 4, c: 'var(--warning)', txt: '发' },
+          { l: 20, w: 4, c: 'var(--success)', txt: 'L2' },
+          { l: 24, w: 4, c: 'var(--warning)', txt: '发' },
+          { l: 28, w: 4, c: 'var(--success)', txt: 'L3' },
+          { l: 32, w: 4, c: 'var(--warning)', txt: '发' },
+          { l: 36, w: 4, c: 'var(--success)', txt: 'L4' },
+          { l: 40, w: 4, c: 'var(--warning)', txt: '发' },
+          { l: 44, w: 4, c: 'var(--success)', txt: 'L5' }
+        ],
+        note: '消灭了巨额动态分配，但 CPU 每发射一个小核经过 WSL2 WDDM 都要冒一次黄色发射气泡。'
+      },
+      {
+        id: '3',
+        title: 'Arm 3 · StaticArena + CUDA Graph（1 张施工图一次发射）',
+        tag: '实测 250.9 µs (10.96×) / Batched 218.0 µs (12.44×!)',
+        tagClass: 'pill-ok',
+        segs: [
+          { l: 0,  w: 2.5, c: 'var(--primary)', txt: '1发' },
+          { l: 2.5, w: 3.5, c: 'var(--success)', txt: 'L0' },
+          { l: 6.0, w: 3.5, c: 'var(--success)', txt: 'L1' },
+          { l: 9.5, w: 3.5, c: 'var(--success)', txt: 'L2' },
+          { l: 13.0, w: 3.5, c: 'var(--success)', txt: 'L3' },
+          { l: 16.5, w: 3.5, c: 'var(--success)', txt: 'L4' },
+          { l: 20.0, w: 3.5, c: 'var(--success)', txt: 'L5' }
+        ],
+        note: '119 个核间 CPU/WDDM 发射气泡彻底消失！显卡一口气连跑 40 层，丝滑到底！'
+      }
+    ];
+
+    function renderAG() {
+      document.querySelectorAll('.ag-arm-btn').forEach((b) => {
+        const on = b.dataset.arm === agArmFilter;
+        b.className = 'ag-arm-btn px-3 py-1.5 rounded-lg border font-semibold cursor-pointer ' + (
+          on ? 'tint-pri text-[var(--primary)]' : 'border-[var(--border)] bg-[var(--secondary)] text-[var(--muted-foreground)]'
+        );
+      });
+      const wrap = document.getElementById('ag-timelines');
+      wrap.innerHTML = '';
+      AG_ARMS.filter((a) => agArmFilter === 'all' || a.id === agArmFilter).forEach((arm) => {
+        const card = document.createElement('div');
+        card.className = 'p-3.5 rounded-xl border border-[var(--card-border)] bg-[var(--content)] space-y-2';
+        let segHtml = '';
+        arm.segs.forEach((sg) => {
+          const visW = Math.max(0, Math.min(sg.w, agProgress - sg.l));
+          if (visW > 0.2) {
+            segHtml +=
+              '<div class="gantt-seg" style="left:' + sg.l + '%;width:' + visW + '%;background:' + sg.c + ';color:#111318;">' +
+              (visW >= 2.2 ? sg.txt : '') + '</div>';
+          }
+        });
+        card.innerHTML =
+          '<div class="flex flex-wrap items-center justify-between gap-2 text-xs">' +
+            '<span class="font-bold">' + arm.title + '</span>' +
+            '<span class="px-2 py-0.5 rounded-full font-mono font-semibold ' + arm.tagClass + '">' + arm.tag + '</span>' +
+          '</div>' +
+          '<div class="gantt-track">' + segHtml + '</div>' +
+          '<div class="text-xs text-[var(--muted-foreground)]">' + arm.note + '</div>';
+        wrap.appendChild(card);
+      });
+    }
+
+    document.querySelectorAll('.ag-arm-btn').forEach((b) => {
+      b.onclick = () => { agArmFilter = b.dataset.arm; renderAG(); };
+    });
+    document.getElementById('ag-btn-play').onclick = () => {
+      if (agTimer) { clearInterval(agTimer); agTimer = null; }
+      agProgress = 0;
+      renderAG();
+      agTimer = setInterval(() => {
+        agProgress += 4;
+        if (agProgress >= 100) {
+          agProgress = 100;
+          clearInterval(agTimer);
+          agTimer = null;
+        }
+        renderAG();
+      }, 65);
+    };
+    renderAG();
+
+    // =========================================================================
+    // LAB 4.5: Blackwell PDL 抢跑流水线 & Persistent 常驻核调度模拟器
+    // =========================================================================
+    let pdlMode = 'pdl_opt';
+    let pdlTick = 22; // 0..100
+    let pdlTimer = null;
+
+    const PDL_CONFIGS = {
+      seq: {
+        endAt: 96,
+        rows: [
+          { name: '核 1 · RMSNorm (1 CTA)', segs: [{ l: 0, w: 12, c: 'var(--chart-1)', txt: 'RMSNorm' }, { l: 12, w: 7, c: 'var(--error)', txt: '清场空窗' }] },
+          { name: '核 2 · Down+SiLU (32 CTA)', segs: [{ l: 19, w: 10, c: 'var(--chart-4)', txt: '冷等搬 W_dn' }, { l: 29, w: 24, c: 'var(--chart-2)', txt: 'Down 主循环+收尾' }, { l: 53, w: 7, c: 'var(--error)', txt: '清场空窗' }] },
+          { name: '核 3 · Up+Residual (256 CTA)', segs: [{ l: 60, w: 10, c: 'var(--chart-4)', txt: '冷等搬 W_up' }, { l: 70, w: 26, c: 'var(--chart-2)', txt: 'Up 主循环+残差' }] }
+        ],
+        smFn: (t) => {
+          if (t < 12) return { active: 1, pref: 0, clash: false, desc: '只有 1 个 SM 跑 RMSNorm，其余 35 个 SM 全部闲着发呆！' };
+          if (t < 19) return { active: 0, pref: 0, clash: false, desc: '核 1 已算完但正在等硬件清空退出，36 个 SM 全空窗！' };
+          if (t < 53) return { active: 32, pref: 0, clash: false, desc: '32 个 SM 启动 Down+SiLU，冷等搬完 W_down 后再算。' };
+          if (t < 60) return { active: 0, pref: 0, clash: false, desc: '核 2 收尾清场，又白等 1 次核间空窗！' };
+          return { active: 36, pref: 0, clash: false, desc: '36 个 SM 启动 Up+Residual，冷等搬完 W_up 后收工。' };
+        },
+        explainClass: 'tint-mut',
+        explain: '<strong>普通串行启动（Sequential）：</strong> 一层 3 个核之间要经历 2 次彻底清场空窗，而且每个核进场后都要原地冷等权重从 GDDR7 仓库搬来。16 层累计 48 次启动空窗！'
+      },
+      pdl_opt: {
+        endAt: 72,
+        rows: [
+          { name: '核 1 · RMSNorm (早拉枪)', segs: [{ l: 0, w: 12, c: 'var(--chart-1)', txt: 'RMSNorm 🔫' }] },
+          { name: '核 2 · Down+SiLU (晚拉枪)', segs: [{ l: 2, w: 10, c: 'var(--chart-4)', txt: '抢跑预取 W_dn' }, { l: 12, w: 24, c: 'var(--chart-2)', txt: 'ACQBULK→计算 🔫' }] },
+          { name: '核 3 · Up+Residual (晚拉枪)', segs: [{ l: 33, w: 7, c: 'var(--chart-4)', txt: '尾声预取 W_up' }, { l: 40, w: 28, c: 'var(--chart-2)', txt: 'ACQBULK→Up+残差' }] }
+        ],
+        smFn: (t) => {
+          if (t < 2)  return { active: 1, pref: 0, clash: false, desc: 'RMSNorm 在 SM#0 进门立刻拉响 launch_dependents 发令枪！' };
+          if (t < 12) return { active: 1, pref: 32, clash: false, desc: '完美重叠！SM#0 算 RMSNorm 的同时，32 个空闲 SM 抢跑搬 W_down！' };
+          if (t < 33) return { active: 32, pref: 0, clash: false, desc: 'ACQBULK 闸门瞬间放行，W_down 已在口袋里，直接开算！' };
+          if (t < 40) return { active: 20, pref: 16, clash: false, desc: 'Down 主循环收尾拉枪，空闲 SM 顺滑预取 W_up，零带宽冲突！' };
+          if (t < 68) return { active: 36, pref: 0, clash: false, desc: '36 个 SM 全速跑完 Up+Residual，无缝衔接下一层！' };
+          return { active: 0, pref: 0, clash: false, desc: '比普通串行提前一大截收工！' };
+        },
+        explainClass: 'tint-ok',
+        explain: '<strong>Blackwell PDL 实卡真相（5060 Ti 实测 <code class="font-mono">PDL=SUPPORTED</code>）：</strong> 黄金法则为短核早拉枪、重核晚拉枪 + <code class="font-mono">ld.global.cg</code> 保一致性（<code class="font-mono">diff=0.000000 PASS</code>）。但本机真卡用实测数据给出宝贵洞察：在 CUDA Graph 冷 L2 下，普通串行 <strong>163.4 µs (205.7 GB/s)</strong> vs PDL 黄金 <strong>163.9 µs</strong>（Warm L2 更由 <strong>99.3 → 134.5 µs</strong>），说明消费级 36 SM 上当 CUDA Graph 已消除 launch 气泡时，<code class="font-mono">griddepcontrol</code> 指令本身同步代价不可忽略！'
+      },
+      pdl_bad: {
+        endAt: 92,
+        rows: [
+          { name: '核 1 · RMSNorm (早拉枪)', segs: [{ l: 0, w: 12, c: 'var(--chart-1)', txt: 'RMSNorm 🔫' }] },
+          { name: '核 2 · Down (入口误拉枪!)', segs: [{ l: 2, w: 10, c: 'var(--chart-4)', txt: '预取' }, { l: 12, w: 38, c: 'var(--error)', txt: '🔫 与 Up 抢 GDDR7 带宽变慢！' }] },
+          { name: '核 3 · Up (提前涌入撞车!)', segs: [{ l: 14, w: 36, c: 'var(--error)', txt: '提前猛灌 W_up 挤爆仓库！' }, { l: 50, w: 40, c: 'var(--chart-2)', txt: '等闸放行后拖尾计算' }] }
+        ],
+        smFn: (t) => {
+          if (t < 12) return { active: 1, pref: 32, clash: false, desc: '短核早拉枪没问题...' };
+          if (t < 50) return { active: 32, pref: 4, clash: true, desc: '🚨 撞车！Down 还在猛搬 1 MiB 权重，Up 提前涌入猛搬 W_up，GDDR7 堵成一锅粥！' };
+          return { active: 36, pref: 0, clash: false, desc: '因为互相抢带宽，两核双双被拖慢（复现 Infernix 黑井实测教训 L7）！' };
+        },
+        explainClass: 'tint-err',
+        explain: '<strong>PDL 反面教材（重核入口误拉枪 · 实测 164.7 µs 最慢）：</strong> 如果流式重核 <code class="font-mono">Down</code> 一进门就调用 <code class="font-mono">griddepcontrol.launch_dependents</code>，下家 <code class="font-mono">Up</code> 会立刻抢占 SM 争抢 GDDR7 通道。本卡实测 16 层 CUDA Graph 耗时 <strong>164.7 µs</strong>，确比串行（163.4 µs）和 PDL 黄金版（163.9 µs）更慢，真卡坐实了“重核早拉枪反拖慢”的铁律！'
+      },
+      coop: {
+        endAt: 64,
+        rows: [
+          { name: '1 次常驻启动 · 72 工队', segs: [
+            { l: 0, w: 10, c: 'var(--chart-1)', txt: 'CTA0 算 Norm' },
+            { l: 10, w: 2, c: 'var(--primary)', txt: '拍' },
+            { l: 12, w: 23, c: 'var(--chart-2)', txt: '72 CTA 算 Down+SiLU' },
+            { l: 35, w: 2, c: 'var(--primary)', txt: '拍' },
+            { l: 37, w: 25, c: 'var(--chart-2)', txt: '72 CTA 算 Up+Residual' },
+            { l: 62, w: 2, c: 'var(--primary)', txt: '拍' }
+          ] },
+          { name: '硬件 grid.sync() 接力', segs: [
+            { l: 10, w: 2, c: 'var(--primary)', txt: '' },
+            { l: 35, w: 2, c: 'var(--primary)', txt: '' },
+            { l: 62, w: 2, c: 'var(--primary)', txt: '' }
+          ] },
+          { name: '核重启开销（48→1）', segs: [
+            { l: 0, w: 64, c: 'color-mix(in srgb, var(--success) 25%, transparent)', txt: '全程不下班 · 零核重启 · 零工队销毁重建！' }
+          ] }
+        ],
+        smFn: (t) => {
+          if (t < 10) return { active: 1, pref: 35, clash: false, desc: 'CTA#0 做 RMSNorm，其余 71 工队原地待命不退场！' };
+          if (t < 12) return { active: 36, pref: 0, clash: false, desc: '硬件 grid.sync() 瞬间拍手交接（约 1.5 µs，无需重启核）！' };
+          if (t < 35) return { active: 36, pref: 0, clash: false, desc: '全部 36 个 SM × 2 CTA（576 Warp）满载跑 Down+SiLU！' };
+          if (t < 37) return { active: 36, pref: 0, clash: false, desc: '第 2 次 grid.sync()，h[256] 热在 L2 里直接交给下一步！' };
+          if (t < 64) return { active: 36, pref: 0, clash: false, desc: '576 Warp 复用寄存器里热乎的 h[256]，极速扫完 Up+Residual！' };
+          return { active: 0, pref: 0, clash: false, desc: '1 次启动跑完 16 层，零核重启气泡！' };
+        },
+        explainClass: 'tint-pri',
+        explain: '<strong>Persistent 常驻核 &amp; 8 专家跨波次（5060 Ti 实测 <code class="font-mono">Coop=180 CTAs / 36 SMs</code>）：</strong> 16 层链不靠 Graph 时，1 次 Cooperative 常驻核把 Eager 串行 <strong>392.7 µs</strong> 压至 <strong>231.9 µs（提速 1.69×，<code class="font-mono">diff=0</code>）</strong>；而 4.5B 8 专家场景下，Batched 2D 单次发射更把 8×串行 <strong>98.54 µs (341.6 GB/s)</strong> 推到 <strong>90.90 µs（370.3 GB/s，96.7% MBU，1.08×）</strong>！'
+      }
+    };
+
+    function renderPDL() {
+      document.querySelectorAll('.pdl-mode-btn').forEach((b) => {
+        const on = b.dataset.pdl === pdlMode;
+        const m = b.dataset.pdl;
+        let cls = 'border-[var(--border)] bg-[var(--content)] opacity-75';
+        if (on) {
+          if (m === 'pdl_opt') cls = 'tint-ok pulse-ok';
+          else if (m === 'pdl_bad') cls = 'tint-err pulse-err';
+          else if (m === 'coop') cls = 'tint-pri pulse-ring';
+          else cls = 'border-[var(--primary)] bg-[var(--card)] pulse-ring';
+        }
+        b.className = 'pdl-mode-btn text-left p-3 rounded-xl border cursor-pointer tile-anim ' + cls;
+      });
+
+      const cfg = PDL_CONFIGS[pdlMode];
+      document.getElementById('pdl-time-readout').textContent = '时刻 t = ' + pdlTick + '% · 本层完成点 ≈ ' + cfg.endAt + '%';
+
+      const gantt = document.getElementById('pdl-gantt');
+      gantt.innerHTML = '';
+      cfg.rows.forEach((r) => {
+        const rowDiv = document.createElement('div');
+        rowDiv.className = 'space-y-1';
+        let segsHtml = '';
+        r.segs.forEach((s) => {
+          const textColor = s.c.indexOf('color-mix') === 0 ? 'var(--success)' : '#111318';
+          segsHtml += '<div class="gantt-seg" style="left:' + s.l + '%;width:' + s.w + '%;background:' + s.c + ';color:' + textColor + ';">' + s.txt + '</div>';
+        });
+        rowDiv.innerHTML =
+          '<div class="text-xs font-semibold text-[var(--muted-foreground)]">' + r.name + '</div>' +
+          '<div class="gantt-track">' + segsHtml + '<div class="gantt-cursor" style="left:' + pdlTick + '%;"></div></div>';
+        gantt.appendChild(rowDiv);
+      });
+
+      // 36 SM snapshot
+      const smInfo = cfg.smFn(pdlTick);
+      document.getElementById('pdl-sm-stat').textContent =
+        smInfo.clash ? '⚠️ 带宽冲突' : ('干活 ' + smInfo.active + ' + 预热 ' + smInfo.pref + ' / 36 SM');
+      const smGrid = document.getElementById('pdl-sm-grid');
+      smGrid.innerHTML = '';
+      for (let i = 0; i < 36; i++) {
+        const cell = document.createElement('div');
+        let c = 'bg-[var(--card)] border-[var(--card-border)] text-[var(--placeholder)]';
+        if (smInfo.clash) {
+          c = 'tint-err text-[var(--error)] font-bold';
+        } else if (i < smInfo.active) {
+          c = 'tint-ok text-[var(--success)] font-bold';
+        } else if (i < smInfo.active + smInfo.pref) {
+          c = 'tint-war text-[var(--warning)] font-bold';
+        }
+        cell.className = 'p-1 rounded border text-center font-mono ' + c;
+        cell.style.fontSize = '10px';
+        cell.textContent = 'S' + i;
+        smGrid.appendChild(cell);
+      }
+
+      const exp = document.getElementById('pdl-explain');
+      exp.className = 'p-3.5 rounded-xl border text-xs leading-relaxed ' + cfg.explainClass;
+      exp.innerHTML = cfg.explain + '<div class="mt-2 pt-2 border-t border-[var(--card-border)] font-semibold">' + smInfo.desc + '</div>';
+    }
+
+    document.querySelectorAll('.pdl-mode-btn').forEach((b) => {
+      b.onclick = () => { pdlMode = b.dataset.pdl; pdlTick = Math.min(pdlTick, 65); renderPDL(); };
+    });
+    document.getElementById('pdl-play').onclick = () => {
+      if (pdlTimer) { clearInterval(pdlTimer); pdlTimer = null; }
+      pdlTick = 0;
+      renderPDL();
+      pdlTimer = setInterval(() => {
+        pdlTick += 2;
+        if (pdlTick >= 98) {
+          pdlTick = 98;
+          clearInterval(pdlTimer);
+          pdlTimer = null;
+        }
+        renderPDL();
+      }, 90);
+    };
+    renderPDL();
+  </script>
+  <script>
+    (function () {
+      var btn = document.getElementById('v-theme-btn');
+      function syncLabel() {
+        var cur = document.documentElement.getAttribute('data-theme') || 'dark';
+        if (btn) btn.textContent = cur === 'dark' ? '☀️ 切换亮色' : '🌙 切换暗色';
+      }
+      syncLabel();
+      if (btn) {
+        btn.addEventListener('click', function () {
+          var cur = document.documentElement.getAttribute('data-theme') || 'dark';
+          var next = cur === 'dark' ? 'light' : 'dark';
+          document.documentElement.setAttribute('data-theme', next);
+          try { localStorage.setItem('qwen4-sm120-theme', next); } catch (e) {}
+          syncLabel();
+          window.dispatchEvent(new Event('themechange'));
+        });
+      }
+    })();
+  </script>
+</body>
+</html>

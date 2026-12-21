@@ -1,0 +1,230 @@
+<!DOCTYPE html>
+<html lang="zh-CN" data-theme="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>18 · 2.4 8×8 Swizzle 拉丁方阵数独视图（XOR 零冲突） | qwen4-sm120 离线互动图解</title>
+  <script>
+    (function () {
+      try {
+        var t = localStorage.getItem('qwen4-sm120-theme') || 'dark';
+        document.documentElement.setAttribute('data-theme', t);
+      } catch (e) {
+        document.documentElement.setAttribute('data-theme', 'dark');
+      }
+    })();
+  </script>
+  <link rel="stylesheet" href="./shared_theme.css" />
+<style>
+    .tint-ok  { background: color-mix(in srgb, var(--success) 15%, transparent); border-color: var(--success); }
+    .tint-pri { background: color-mix(in srgb, var(--primary) 16%, transparent); border-color: var(--primary); }
+    .tint-err { background: color-mix(in srgb, var(--error) 16%, transparent); border-color: var(--error); }
+    .tint-mut { background: color-mix(in srgb, var(--muted-foreground) 8%, transparent); border-color: var(--card-border); }
+    .pill-ok  { background: color-mix(in srgb, var(--success) 18%, transparent); color: var(--success); }
+    .pill-err { background: color-mix(in srgb, var(--error) 18%, transparent); color: var(--error); }
+    .smooth { transition: all 200ms ease; }
+  </style>
+</head>
+<body class="bg-[var(--background)] text-[var(--foreground)] antialiased m-0 p-0">
+  <nav class="v-topbar" aria-label="课程导航">
+    <div class="v-topbar-inner">
+      <div class="v-nav-group">
+        <a class="v-nav-btn" href="./index.html">← 返回课程总目录</a>
+        <a class="v-nav-btn v-nav-btn-pri" href="../../LEARNING_GRAPH.html#2.4">🕸️ 打开知识网</a>
+      </div>
+      <div class="v-crumb">
+        <span class="v-crumb-badge">18 / 22</span>
+        <span>2.4 预习 · 8×8 数独</span>
+      </div>
+      <div class="v-nav-group">
+        <a class="v-nav-btn" href="./17_smallblk_zero_ticket.html" title="上一节：零门票小工队 SmallBlk(W=2)：36 车间负载柱状图">‹ 17</a>
+        <a class="v-nav-btn" href="./19_bank_4_drawers.html" title="下一节：2.4 物理深抽屉柜直觉视图：为什么 4 只手会抢 1 个抽屉">19 ›</a>
+        <button id="v-theme-btn" type="button" class="v-nav-btn">☀️ 切换亮色</button>
+      </div>
+    </div>
+  </nav>
+  <main class="v-shell">
+    <header class="v-page-head">
+      <div class="v-page-meta">
+        <span>2.4 预习 · 8×8 数独</span>
+        <a class="v-crumb-badge" href="../../LEARNING_GRAPH.html#2.4" title="在知识网中定位此节点">节点 2.4</a><a class="v-crumb-badge" href="../../LEARNING_GRAPH.html#Q_BANK" title="在知识网中定位此节点">节点 Q_BANK</a>
+        <span class="font-mono">XOR 错位：横读 0 冲突 + 竖读 0 冲突</span>
+      </div>
+      <h1 class="v-page-title">18 · 2.4 8×8 Swizzle 拉丁方阵数独视图（XOR 零冲突）</h1>
+      <p class="v-page-sub">对比老实排布（整列同色 8 路大堵车）与 XOR Swizzle 拉丁方阵排布（横看竖看都集齐 8 色，彻底 0 Bank Conflict）。</p>
+    </header>
+
+    <section class="v-stage-card">
+<div class="py-1.5 space-y-2.5 min-w-0">
+    <!-- 单行紧凑控制栏 -->
+    <div class="flex flex-wrap items-center justify-between gap-2 pb-2 border-b border-[var(--card-border)] text-xs">
+      <div class="flex flex-wrap items-center gap-1.5">
+        <button id="m-plain" type="button" class="px-2.5 py-1 rounded-md font-semibold border cursor-pointer">❌ 普通直摆 (存 col)</button>
+        <button id="m-swiz"  type="button" class="px-2.5 py-1 rounded-md font-semibold border cursor-pointer">✨ Swizzle 错位 (存 col^row)</button>
+        <button id="d-col"   type="button" class="px-2 py-1 rounded-md border cursor-pointer">↕ 竖着读1列</button>
+        <button id="d-row"   type="button" class="px-2 py-1 rounded-md border cursor-pointer">↔ 横着读1行</button>
+      </div>
+      <span id="status-pill" class="px-2.5 py-0.5 rounded-full font-bold tabular-nums"></span>
+    </div>
+
+    <!-- 主体：左 8x8 共享黑板（格子显示所在窗口号） + 右 8 个取号窗口排队状态 -->
+    <div class="grid grid-cols-1 sm:grid-cols-12 gap-3 items-stretch text-xs">
+      <!-- 左：8x8 共享黑板（真卡为 32 个窗口，这里缩小到 8 个便于看清） -->
+      <div class="sm:col-span-6 p-2.5 rounded-lg border border-[var(--card-border)] bg-[var(--content)] space-y-1.5">
+        <div class="flex items-center justify-between">
+          <span class="font-semibold">① 共享黑板（每格写着它存进了几号窗口）</span>
+          <span id="idx-hint" class="font-mono text-[var(--muted-foreground)]">点任意格切换行/列</span>
+        </div>
+        <div id="board" class="grid grid-cols-8 gap-1"></div>
+      </div>
+
+      <!-- 右：8 个银行取号窗口的排队人数 -->
+      <div class="sm:col-span-6 p-2.5 rounded-lg border border-[var(--card-border)] bg-[var(--content)] space-y-2 flex flex-col justify-between">
+        <div class="space-y-1.5">
+          <div class="flex items-center justify-between">
+            <span class="font-semibold">② 硬件取号窗口排队实况（真卡 32 窗）</span>
+            <span id="cycles-txt" class="font-mono font-bold"></span>
+          </div>
+          <div id="banks" class="grid grid-cols-4 gap-1.5"></div>
+        </div>
+        <div id="side-note" class="p-2 rounded border leading-relaxed"></div>
+      </div>
+    </div>
+
+    <!-- 底部一句话总结 -->
+    <div id="bottom-note" class="pt-2 border-t border-[var(--card-border)] text-xs leading-relaxed"></div>
+  </div>
+    </section>
+
+    <footer class="v-pager">
+      <a class="v-pager-link" href="./17_smallblk_zero_ticket.html">← 上一节：17 · 零门票小工队 SmallBlk(W=2)：36 …</a>
+      <a class="v-pager-link" href="./index.html">📚 全部 22 个互动图解</a>
+      <a class="v-pager-link" href="./19_bank_4_drawers.html">下一节：19 · 2.4 物理深抽屉柜直觉视图：为什么 4 只手会… →</a>
+    </footer>
+  </main>
+<script>
+    const N = 8; // 8 个 Bank 代表真卡 32 个 Bank
+    let layout = 'plain'; // 'plain' | 'swizzle'
+    let dir = 'col';      // 'col' | 'row'
+    let selIdx = 2;       // 当前选中的第几列或第几行 (0..7)
+
+    function bankOf(r, c) {
+      return layout === 'plain' ? c : (c ^ r);
+    }
+
+    function render() {
+      const bP = document.getElementById('m-plain');
+      const bS = document.getElementById('m-swiz');
+      const dC = document.getElementById('d-col');
+      const dR = document.getElementById('d-row');
+
+      bP.className = 'px-2.5 py-1 rounded-md font-semibold border cursor-pointer ' + (layout === 'plain' ? 'bg-[var(--primary)] text-[var(--primary-foreground)] border-[var(--primary)]' : 'border-[var(--border)] text-[var(--muted-foreground)]');
+      bS.className = 'px-2.5 py-1 rounded-md font-semibold border cursor-pointer ' + (layout === 'swizzle' ? 'bg-[var(--primary)] text-[var(--primary-foreground)] border-[var(--primary)]' : 'border-[var(--border)] text-[var(--muted-foreground)]');
+      dC.className = 'px-2 py-1 rounded-md border font-semibold cursor-pointer ' + (dir === 'col' ? 'tint-pri text-[var(--primary)]' : 'border-[var(--border)] text-[var(--muted-foreground)]');
+      dR.className = 'px-2 py-1 rounded-md border font-semibold cursor-pointer ' + (dir === 'row' ? 'tint-pri text-[var(--primary)]' : 'border-[var(--border)] text-[var(--muted-foreground)]');
+
+      // 统计每个 Bank 被几个工人同时点名
+      const counts = Array(N).fill(0);
+      for (let i = 0; i < N; i++) {
+        const r = dir === 'col' ? i : selIdx;
+        const c = dir === 'col' ? selIdx : i;
+        counts[bankOf(r, c)]++;
+      }
+      const maxWay = Math.max(...counts);
+      const conflict = maxWay > 1;
+
+      const pill = document.getElementById('status-pill');
+      if (conflict) {
+        pill.className = 'px-2.5 py-0.5 rounded-full font-bold tabular-nums pill-err';
+        pill.textContent = `🚨 排长队 ${maxWay}-way 冲突（真卡慢 32 倍!）`;
+      } else {
+        pill.className = 'px-2.5 py-0.5 rounded-full font-bold tabular-nums pill-ok';
+        pill.textContent = '✅ 0 Conflict · 1 拍全部办完！';
+      }
+
+      document.getElementById('idx-hint').textContent = dir === 'col' ? `正竖读第 ${selIdx} 列` : `正横读第 ${selIdx} 行`;
+      const cyc = document.getElementById('cycles-txt');
+      cyc.className = 'font-mono font-bold ' + (conflict ? 'text-[var(--error)]' : 'text-[var(--success)]');
+      cyc.textContent = conflict ? `被迫排 ${maxWay} 拍 (真卡 32 拍!)` : '仅需 1 拍!';
+
+      // 渲染 8x8 黑板
+      const board = document.getElementById('board');
+      board.innerHTML = '';
+      for (let r = 0; r < N; r++) {
+        for (let c = 0; c < N; c++) {
+          const hit = (dir === 'col' && c === selIdx) || (dir === 'row' && r === selIdx);
+          const bk = bankOf(r, c);
+          const cell = document.createElement('button');
+          cell.type = 'button';
+          cell.className = 'smooth h-6 rounded border font-mono text-xs flex items-center justify-center cursor-pointer ' + (
+            hit
+              ? (conflict ? 'tint-err font-bold text-[var(--error)] scale-105' : 'tint-ok font-bold text-[var(--success)] scale-105')
+              : 'tint-mut text-[var(--muted-foreground)] opacity-70'
+          );
+          cell.textContent = `窗${bk}`;
+          cell.title = `第${r}行第${c}列 → 存在 ${bk} 号窗口`;
+          cell.onclick = () => { selIdx = dir === 'col' ? c : r; render(); };
+          board.appendChild(cell);
+        }
+      }
+
+      // 渲染 8 个取号窗口
+      const banksEl = document.getElementById('banks');
+      banksEl.innerHTML = '';
+      for (let b = 0; b < N; b++) {
+        const cnt = counts[b];
+        const card = document.createElement('div');
+        card.className = 'smooth p-1.5 rounded-lg border text-center font-mono ' + (
+          cnt > 1 ? 'tint-err text-[var(--error)] font-bold' :
+          cnt === 1 ? 'tint-ok text-[var(--success)] font-bold' :
+                      'tint-mut text-[var(--muted-foreground)] opacity-50'
+        );
+        card.innerHTML = `<div>窗 ${b}</div><div class="text-xs mt-0.5">${cnt > 1 ? `🔥 排${cnt}人` : (cnt === 1 ? '✓ 1人' : '空窗')}</div>`;
+        banksEl.appendChild(card);
+      }
+
+      const sn = document.getElementById('side-note');
+      const bn = document.getElementById('bottom-note');
+      if (layout === 'plain' && dir === 'col') {
+        sn.className = 'p-2 rounded border tint-err leading-relaxed';
+        sn.innerHTML = `<strong>堵死现场：</strong>第 ${selIdx} 列从上到下全存在 <strong>窗 ${selIdx}</strong> 里！8 个人（真卡 32 人）全挤在这 1 个窗口前排长队，旁边 7 个窗口全空着晒太阳！`;
+        bn.innerHTML = '<span class="font-semibold text-[var(--error)]">这就是 Bank Conflict（窗口撞车）！</span>现在点上面 <strong>「✨ Swizzle 错位 (存 col^row)」</strong>，看看怎么 0 浪费空间瞬间把 8 个人完美散开！';
+      } else if (layout === 'swizzle') {
+        sn.className = 'p-2 rounded border tint-ok leading-relaxed';
+        sn.innerHTML = `<strong>异或魔法（<code>col ^ row</code>）：</strong>不浪费 1 字节空间！你看无论横读还是竖读，8 个人的窗口号刚好把 <strong>窗0 ~ 窗7 各占 1 个</strong>，零排队、1 拍全取完！`;
+        bn.innerHTML = '<span class="font-semibold text-[var(--success)]">Swizzle 精髓：</span>以前有人用“每行多塞 1 个空位”躲撞车，但既浪费黑板又破坏 128-bit 对齐；<strong>异或错位（Swizzle）</strong>既 0 浪费又完美兼容 <code>TMA</code> 和 <code>ldmatrix</code>，是第 2 关手写 48 TF / 168 TF GEMM 的必杀技！';
+      } else {
+        sn.className = 'p-2 rounded border tint-ok leading-relaxed';
+        sn.innerHTML = '横着读同一行时，普通直摆本来就每人各占 1 个窗口（0 冲突）；<strong>麻烦只在做矩阵乘法需要竖着读列（或转置）时爆发！</strong>点上面「↕ 竖着读1列」看看灾难现场！';
+        bn.innerHTML = '<span class="font-semibold text-[var(--primary)]">试着切到「↕ 竖着读1列」</span>，就能亲眼看到普通直摆是怎么瞬间炸出 32 倍排队惨案的！';
+      }
+    }
+
+    document.getElementById('m-plain').onclick = () => { layout = 'plain'; render(); };
+    document.getElementById('m-swiz').onclick  = () => { layout = 'swizzle'; render(); };
+    document.getElementById('d-col').onclick   = () => { dir = 'col'; render(); };
+    document.getElementById('d-row').onclick   = () => { dir = 'row'; render(); };
+    render();
+  </script>
+  <script>
+    (function () {
+      var btn = document.getElementById('v-theme-btn');
+      function syncLabel() {
+        var cur = document.documentElement.getAttribute('data-theme') || 'dark';
+        if (btn) btn.textContent = cur === 'dark' ? '☀️ 切换亮色' : '🌙 切换暗色';
+      }
+      syncLabel();
+      if (btn) {
+        btn.addEventListener('click', function () {
+          var cur = document.documentElement.getAttribute('data-theme') || 'dark';
+          var next = cur === 'dark' ? 'light' : 'dark';
+          document.documentElement.setAttribute('data-theme', next);
+          try { localStorage.setItem('qwen4-sm120-theme', next); } catch (e) {}
+          syncLabel();
+          window.dispatchEvent(new Event('themechange'));
+        });
+      }
+    })();
+  </script>
+</body>
+</html>

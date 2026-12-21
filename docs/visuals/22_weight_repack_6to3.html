@@ -1,0 +1,203 @@
+<!DOCTYPE html>
+<html lang="zh-CN" data-theme="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>22 · 1.6 Weight Repack：散装跑 6 趟 vs 融合礼盒只跑 3 趟 | qwen4-sm120 离线互动图解</title>
+  <script>
+    (function () {
+      try {
+        var t = localStorage.getItem('qwen4-sm120-theme') || 'dark';
+        document.documentElement.setAttribute('data-theme', t);
+      } catch (e) {
+        document.documentElement.setAttribute('data-theme', 'dark');
+      }
+    })();
+  </script>
+  <link rel="stylesheet" href="./shared_theme.css" />
+<style>
+    .tint-ok  { background: color-mix(in srgb, var(--success) 15%, transparent); border-color: var(--success); }
+    .tint-pri { background: color-mix(in srgb, var(--primary) 16%, transparent); border-color: var(--primary); }
+    .tint-war { background: color-mix(in srgb, var(--warning) 16%, transparent); border-color: var(--warning); }
+    .tint-err { background: color-mix(in srgb, var(--error) 15%, transparent); border-color: var(--error); }
+    .tint-mut { background: color-mix(in srgb, var(--muted-foreground) 8%, transparent); border-color: var(--card-border); }
+    .pill-ok  { background: color-mix(in srgb, var(--success) 18%, transparent); color: var(--success); }
+    .pill-war { background: color-mix(in srgb, var(--warning) 18%, transparent); color: var(--warning); }
+    .smooth { transition: all 220ms ease; }
+  </style>
+</head>
+<body class="bg-[var(--background)] text-[var(--foreground)] antialiased m-0 p-0">
+  <nav class="v-topbar" aria-label="课程导航">
+    <div class="v-topbar-inner">
+      <div class="v-nav-group">
+        <a class="v-nav-btn" href="./index.html">← 返回课程总目录</a>
+        <a class="v-nav-btn v-nav-btn-pri" href="../../LEARNING_GRAPH.html#Q_REPACK">🕸️ 打开知识网</a>
+      </div>
+      <div class="v-crumb">
+        <span class="v-crumb-badge">22 / 26</span>
+        <span>? 1.6 核心拆解 · 6→3</span>
+      </div>
+      <div class="v-nav-group">
+        <a class="v-nav-btn" href="./21_v5_lowbit_finale_bench.html" title="上一节：第 1 关压轴 v5 战报：2.70 µs 反超 QuACK / 399.4 GB/s">‹ 21</a>
+        <a class="v-nav-btn" href="./23_stage2_gemm_pipeline.html" title="下一节：23 · 第 2 关算力墙 Tensor Core GEMM 演进图解（2.1~2.8）">23 ›</a>
+        <button id="v-theme-btn" type="button" class="v-nav-btn">☀️ 切换亮色</button>
+      </div>
+    </div>
+  </nav>
+  <main class="v-shell">
+    <header class="v-page-head">
+      <div class="v-page-meta">
+        <span>? 1.6 核心拆解 · 6→3</span>
+        <a class="v-crumb-badge" href="../../LEARNING_GRAPH.html#Q_REPACK" title="在知识网中定位此节点">节点 Q_REPACK</a><a class="v-crumb-badge" href="../../LEARNING_GRAPH.html#1.6" title="在知识网中定位此节点">节点 1.6</a>
+        <span class="font-mono">LDG 6→3 条 (↓50%) · 3.44→2.70 µs (+27.6%) · 0 误差</span>
+      </div>
+      <h1 class="v-page-title">22 · 1.6 Weight Repack：散装跑 6 趟 vs 融合礼盒只跑 3 趟</h1>
+      <p class="v-page-sub">一图看清 v5b 散装为何每 32 颗权重竟要跑 4 趟拿 x + 1 趟捡碎放大镜，而 v5c Tile-4×256 礼盒如何一把砍半且 0 误差！</p>
+    </header>
+
+    <section class="v-stage-card">
+<div class="py-1.5 space-y-2.5 min-w-0">
+    <!-- 单行切换栏 -->
+    <div class="flex flex-wrap items-center justify-between gap-2 pb-2 border-b border-[var(--card-border)] text-xs">
+      <div class="flex flex-wrap items-center gap-1.5">
+        <button id="b-naive"  type="button" class="px-2.5 py-1 rounded-md font-semibold border cursor-pointer">📦 v5b 散装（没整理 · 跑 6 趟）</button>
+        <button id="b-repack" type="button" class="px-2.5 py-1 rounded-md font-semibold border cursor-pointer">🎁 v5c Weight Repack 礼盒（只跑 3 趟！）</button>
+      </div>
+      <span id="trip-pill" class="px-2.5 py-0.5 rounded-full font-bold tabular-nums"></span>
+    </div>
+
+    <!-- 主体：左 显存里的摆放方式 + 右 小队干活跑腿清单 -->
+    <div class="grid grid-cols-1 sm:grid-cols-12 gap-3 items-stretch text-xs">
+      <!-- 左：内存里怎么摆？ -->
+      <div class="sm:col-span-6 p-2.5 rounded-lg border border-[var(--card-border)] bg-[var(--content)] space-y-2 flex flex-col justify-between">
+        <div id="mem-title" class="font-semibold"></div>
+        <div id="mem-visual" class="space-y-1.5"></div>
+        <div id="mem-foot" class="text-[var(--muted-foreground)] leading-snug"></div>
+      </div>
+
+      <!-- 右：每处理 32 颗 NVFP4 权重，小队要跑几趟腿？ -->
+      <div class="sm:col-span-6 p-2.5 rounded-lg border border-[var(--card-border)] bg-[var(--content)] space-y-2 flex flex-col justify-between">
+        <div class="flex items-center justify-between">
+          <span class="font-semibold">每算 32 颗 4-bit 权重，要发几条取货指令？</span>
+          <span id="ldg-cnt" class="font-mono font-bold"></span>
+        </div>
+        <div id="trip-list" class="space-y-1"></div>
+        <div id="perf-box" class="p-2 rounded border font-mono leading-snug"></div>
+      </div>
+    </div>
+
+    <!-- 底部一句话总结 -->
+    <div id="bot-line" class="pt-2 border-t border-[var(--card-border)] text-xs leading-relaxed"></div>
+  </div>
+    </section>
+
+    <footer class="v-pager">
+      <a class="v-pager-link" href="./21_v5_lowbit_finale_bench.html">← 上一节：21 · 第 1 关压轴 v5 战报：2.70 µs 反超…</a>
+      <a class="v-pager-link" href="./index.html">📚 全部 26 个互动图解</a>
+      <a class="v-pager-link" href="./23_stage2_gemm_pipeline.html">下一节：23 · 第 2 关算力墙 Tensor Core GEMM →</a>
+    </footer>
+  </main>
+<script>
+    let mode = 'naive';
+
+    function render() {
+      const bN = document.getElementById('b-naive');
+      const bR = document.getElementById('b-repack');
+      bN.className = 'px-2.5 py-1 rounded-md font-semibold border cursor-pointer ' + (mode === 'naive' ? 'bg-[var(--primary)] text-[var(--primary-foreground)] border-[var(--primary)]' : 'border-[var(--border)] text-[var(--muted-foreground)]');
+      bR.className = 'px-2.5 py-1 rounded-md font-semibold border cursor-pointer ' + (mode === 'repack' ? 'bg-[var(--primary)] text-[var(--primary-foreground)] border-[var(--primary)]' : 'border-[var(--border)] text-[var(--muted-foreground)]');
+
+      const pill = document.getElementById('trip-pill');
+      const cnt = document.getElementById('ldg-cnt');
+
+      if (mode === 'naive') {
+        pill.className = 'px-2.5 py-0.5 rounded-full font-bold tabular-nums pill-war';
+        pill.textContent = '跑 6 趟取货 · 2048×512: 3.44 µs';
+        cnt.className = 'font-mono font-bold text-[var(--warning)]';
+        cnt.textContent = '6 条 LDG 指令';
+
+        document.getElementById('mem-title').textContent = '① 显存里分两处散放（下锅前没整理）：';
+        document.getElementById('mem-visual').innerHTML = `
+          <div class="p-2 rounded border tint-war space-y-1 font-mono">
+            <div class="font-sans font-bold text-[var(--warning)]">A 区：4-bit 权重（按行铺平）</div>
+            <div class="grid grid-cols-4 gap-1 text-center">
+              <div class="py-1 rounded bg-[var(--card)] border border-[var(--card-border)]">行0 权重</div>
+              <div class="py-1 rounded bg-[var(--card)] border border-[var(--card-border)]">行1 权重</div>
+              <div class="py-1 rounded bg-[var(--card)] border border-[var(--card-border)]">行2 权重</div>
+              <div class="py-1 rounded bg-[var(--card)] border border-[var(--card-border)]">行3 权重</div>
+            </div>
+          </div>
+          <div class="p-2 rounded border tint-err space-y-1 font-mono">
+            <div class="font-sans font-bold text-[var(--error)]">B 区（隔老远！）：局部 FP8 放大镜</div>
+            <div class="text-[var(--muted-foreground)]">每次只用到 2 字节碎渣，得专门跑去 B 区发小铲子 <code>LDG.U16</code> 捡！</div>
+          </div>
+        `;
+        document.getElementById('mem-foot').textContent = '更惨的是：1 个人一把捞 32 颗 4-bit 糖太宽了，对应要配 32 个 16-bit 输入 x → 必须跨步跑 4 趟去拿 x！';
+
+        document.getElementById('trip-list').innerHTML = `
+          <div class="px-2 py-1 rounded border tint-pri font-mono">1. LDG.128 → 去 A 区捞 32 颗权重 (16B)</div>
+          <div class="px-2 py-1 rounded border tint-err font-mono">2~5. <strong>4× LDG.128</strong> → 跨 64B 步长跑 <strong>4 趟</strong>拿输入 x！</div>
+          <div class="px-2 py-1 rounded border tint-war font-mono">6. <strong>LDG.U16</strong> → 专门跑去 B 区捡 2 字节碎放大镜！</div>
+        `;
+        document.getElementById('perf-box').className = 'p-2 rounded border tint-war font-mono leading-snug';
+        document.getElementById('perf-box').innerHTML = '实测：2048×512 <strong>3.44 µs</strong>（输给 QuACK 2.79 µs）<br/>热 L2：2048×2048 <strong>4.87 µs</strong>';
+        document.getElementById('bot-line').innerHTML = '<span class="font-semibold text-[var(--warning)]">散装痛点：</span>虽然 4-bit 已经很轻了，但因为没整理箱子，每算 32 颗权重竟要跑 <strong>6 趟腿</strong>（4 趟全浪费在乱跑拿 <code>x</code> 上）！点右上角切到 <strong>「🎁 v5c Weight Repack 礼盒」</strong> 看怎么一把砍成 3 趟！';
+      } else {
+        pill.className = 'px-2.5 py-0.5 rounded-full font-bold tabular-nums pill-ok';
+        pill.textContent = '仅跑 3 趟 (↓50%) · 2.70 µs 超 QuACK!';
+        cnt.className = 'font-mono font-bold text-[var(--success)]';
+        cnt.textContent = '仅 3 条 LDG!';
+
+        document.getElementById('mem-title').textContent = '① 启动模型前，提前打包成“4 行融合礼盒 (576B)”：';
+        document.getElementById('mem-visual').innerHTML = `
+          <div class="p-2.5 rounded-lg border-2 tint-ok space-y-1.5 font-mono">
+            <div class="font-sans font-bold text-[var(--success)]">🎁 1 个 Tile-4×256 礼盒（512B 权重 + 64B 放大镜 = 0 浪费!）</div>
+            <div class="grid grid-cols-4 gap-1 text-center">
+              <div class="py-1 rounded bg-[var(--card)] border border-[var(--success)]">行0 8颗</div>
+              <div class="py-1 rounded bg-[var(--card)] border border-[var(--success)]">行1 8颗</div>
+              <div class="py-1 rounded bg-[var(--card)] border border-[var(--success)]">行2 8颗</div>
+              <div class="py-1 rounded bg-[var(--card)] border border-[var(--success)]">行3 8颗</div>
+            </div>
+            <div class="py-1 px-2 rounded bg-[var(--card)] border border-[var(--primary)] text-center text-[var(--primary)]">
+              紧挨着打包好的 4 行放大镜（1 次 32-bit 顺手全拿走！）
+            </div>
+          </div>
+        `;
+        document.getElementById('mem-foot').textContent = '关键巧思：同一把 128-bit 铲子（32 颗糖）现在拆成「4 行 × 每行 8 颗」→ 只需要 8 颗 x 就能同时喂饱 4 行！（左手攥 1 次 x 连炒 4 口锅！）';
+
+        document.getElementById('trip-list').innerHTML = `
+          <div class="px-2 py-1 rounded border tint-ok font-mono">1. <strong>LDG.128</strong> → 1 铲子捞齐 4 行 × 8 颗权重！</div>
+          <div class="px-2 py-1 rounded border tint-ok font-mono">2. <strong>LDG.128</strong> → 只跑 <strong>1 趟</strong>拿 8 颗 x，复用喂 4 行！(↓4×)</div>
+          <div class="px-2 py-1 rounded border tint-ok font-mono">3. <strong>LDG.32</strong>  → 紧挨着顺手拿齐 4 行放大镜！(0 碎读)</div>
+        `;
+        document.getElementById('perf-box').className = 'p-2 rounded border tint-ok font-mono leading-snug';
+        document.getElementById('perf-box').innerHTML = '实测：2048×512 <strong>2.70 µs (反超 QuACK 2.79!)</strong><br/>误差 vs v5b：<strong>0.000000</strong>（算的数一模一样！）';
+        document.getElementById('bot-line').innerHTML = '<span class="font-semibold text-[var(--success)]">叮！这就是“内存排布优先于指令微调”：</span>模型权重是只读的，加载到显存前花 1 毫秒把相邻 4 行的权重和放大镜<strong>按工人最顺手的姿势装进同一个礼盒</strong>，以后吐几万个字每一次都<strong>少跑一半腿、快出 +28%~+58%</strong>！';
+      }
+    }
+
+    document.getElementById('b-naive').onclick  = () => { mode = 'naive'; render(); };
+    document.getElementById('b-repack').onclick = () => { mode = 'repack'; render(); };
+    render();
+  </script>
+  <script>
+    (function () {
+      var btn = document.getElementById('v-theme-btn');
+      function syncLabel() {
+        var cur = document.documentElement.getAttribute('data-theme') || 'dark';
+        if (btn) btn.textContent = cur === 'dark' ? '☀️ 切换亮色' : '🌙 切换暗色';
+      }
+      syncLabel();
+      if (btn) {
+        btn.addEventListener('click', function () {
+          var cur = document.documentElement.getAttribute('data-theme') || 'dark';
+          var next = cur === 'dark' ? 'light' : 'dark';
+          document.documentElement.setAttribute('data-theme', next);
+          try { localStorage.setItem('qwen4-sm120-theme', next); } catch (e) {}
+          syncLabel();
+          window.dispatchEvent(new Event('themechange'));
+        });
+      }
+    })();
+  </script>
+</body>
+</html>

@@ -1,0 +1,220 @@
+<!DOCTYPE html>
+<html lang="zh-CN" data-theme="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>05 · v1 合并访存实测战报：单变量暴涨 5×~15.5× | qwen4-sm120 离线互动图解</title>
+  <script>
+    (function () {
+      try {
+        var t = localStorage.getItem('qwen4-sm120-theme') || 'dark';
+        document.documentElement.setAttribute('data-theme', t);
+      } catch (e) {
+        document.documentElement.setAttribute('data-theme', 'dark');
+      }
+    })();
+  </script>
+  <link rel="stylesheet" href="./shared_theme.css" />
+<style>
+    .tint-err { background: color-mix(in srgb, var(--error) 14%, transparent); border-color: var(--error); }
+    .tint-ok  { background: color-mix(in srgb, var(--success) 14%, transparent); border-color: var(--success); }
+    .tint-pri { background: color-mix(in srgb, var(--primary) 15%, transparent); border-color: var(--primary); }
+    .tint-war { background: color-mix(in srgb, var(--warning) 15%, transparent); border-color: var(--warning); }
+    .pill-ok  { background: color-mix(in srgb, var(--success) 18%, transparent); color: var(--success); }
+    .bar { transition: width 420ms cubic-bezier(0.22, 1, 0.36, 1); }
+  </style>
+</head>
+<body class="bg-[var(--background)] text-[var(--foreground)] antialiased m-0 p-0">
+  <nav class="v-topbar" aria-label="课程导航">
+    <div class="v-topbar-inner">
+      <div class="v-nav-group">
+        <a class="v-nav-btn" href="./index.html">← 返回课程总目录</a>
+        <a class="v-nav-btn v-nav-btn-pri" href="../../LEARNING_GRAPH.html#1.2">🕸️ 打开知识网</a>
+      </div>
+      <div class="v-crumb">
+        <span class="v-crumb-badge">05 / 22</span>
+        <span>1.2 · 第 2 课战报</span>
+      </div>
+      <div class="v-nav-group">
+        <a class="v-nav-btn" href="./04_ptxas_register_spill.html" title="上一节：随身口袋与 ptxas -v / 0 Spill 滑块实验">‹ 04</a>
+        <a class="v-nav-btn" href="./06_qwen4_layer_shapes.html" title="下一节：1 层 Qwen4 主投影 / MoE Gate&amp;Up / Down 流水线">06 ›</a>
+        <button id="v-theme-btn" type="button" class="v-nav-btn">☀️ 切换亮色</button>
+      </div>
+    </div>
+  </nav>
+  <main class="v-shell">
+    <header class="v-page-head">
+      <div class="v-page-meta">
+        <span>1.2 · 第 2 课战报</span>
+        <a class="v-crumb-badge" href="../../LEARNING_GRAPH.html#1.2" title="在知识网中定位此节点">节点 1.2</a>
+        <span class="font-mono">2048² 315.4 GB/s (7.17×) · 512×2048 15.50×</span>
+      </div>
+      <h1 class="v-page-title">05 · v1 合并访存实测战报：单变量暴涨 5×~15.5×</h1>
+      <p class="v-page-sub">只改 1 个变量（Warp-per-Row 横向拼车），三大 Qwen4 形状实测全线暴涨，直追官方 cuBLASLt 92.2%~99.8%！</p>
+    </header>
+
+    <section class="v-stage-card">
+<div class="py-1.5 space-y-2.5 min-w-0">
+    <!-- 单行紧凑切换栏 -->
+    <div class="flex flex-wrap items-center justify-between gap-2 pb-2 border-b border-[var(--card-border)] text-xs">
+      <div class="flex flex-wrap items-center gap-1.5">
+        <button data-s="2048x2048" class="s-btn px-2.5 py-1 rounded-md font-semibold border cursor-pointer">2048×2048 (主投影)</button>
+        <button data-s="512x2048" class="s-btn px-2.5 py-1 rounded-md font-semibold border cursor-pointer">512×2048 (MoE Gate)</button>
+        <button data-s="2048x512" class="s-btn px-2.5 py-1 rounded-md font-semibold border cursor-pointer">2048×512 (MoE Down)</button>
+      </div>
+      <span id="speedup-pill" class="px-2.5 py-0.5 rounded-full font-bold tabular-nums pill-ok"></span>
+    </div>
+
+    <!-- 中央：实测速度条对比 -->
+    <div class="grid grid-cols-1 sm:grid-cols-12 gap-3 items-start min-w-0">
+      <div class="sm:col-span-7 space-y-2 text-xs">
+        <div class="flex items-center justify-between">
+          <span class="font-semibold">冷 L2 真实搬运速度（越高越快，上限 382.94 GB/s）</span>
+          <span id="grid-hint" class="font-mono text-[var(--muted-foreground)]"></span>
+        </div>
+
+        <!-- v0 -->
+        <div class="space-y-0.5">
+          <div class="flex justify-between">
+            <span class="text-[var(--muted-foreground)]">上节课 v0 笨办法（未合并）</span>
+            <span id="v0-txt" class="font-mono font-semibold tabular-nums text-[var(--error)]"></span>
+          </div>
+          <div class="h-3.5 rounded-full bg-[var(--content)] overflow-hidden">
+            <div id="v0-bar" class="bar h-full rounded-full bg-[var(--error)]"></div>
+          </div>
+        </div>
+
+        <!-- v1 -->
+        <div class="space-y-0.5">
+          <div class="flex justify-between">
+            <span class="font-bold">✨ 本节课 v1 合并拼车（只改1个变量！）</span>
+            <span id="v1-txt" class="font-mono font-bold tabular-nums text-[var(--success)]"></span>
+          </div>
+          <div class="h-4 rounded-full bg-[var(--content)] overflow-hidden">
+            <div id="v1-bar" class="bar h-full rounded-full bg-[var(--success)]"></div>
+          </div>
+        </div>
+
+        <!-- cuBLASLt -->
+        <div class="space-y-0.5">
+          <div class="flex justify-between">
+            <span class="text-[var(--muted-foreground)]">官方裁判 cuBLASLt（英伟达亲儿子）</span>
+            <span id="cb-txt" class="font-mono font-semibold tabular-nums text-[var(--primary)]"></span>
+          </div>
+          <div class="h-3.5 rounded-full bg-[var(--content)] overflow-hidden">
+            <div id="cb-bar" class="bar h-full rounded-full bg-[var(--primary)]"></div>
+          </div>
+        </div>
+      </div>
+
+      <!-- 右侧：v1 体检单 + 剩下最后一点差距在哪 -->
+      <div class="sm:col-span-5 space-y-2 text-xs">
+        <div class="p-2.5 rounded-lg border tint-ok space-y-1">
+          <div class="font-bold text-[var(--success)]">🩺 v1 体检单（全部 PASS）</div>
+          <div class="font-mono leading-relaxed">
+            口袋: 39 regs · <strong>0 spill</strong><br/>
+            黑板: <strong>1024 B SMEM</strong> · <strong>1 barrier</strong><br/>
+            精度: cos = 1.0000000 (vs cuBLAS)
+          </div>
+        </div>
+        <div class="p-2.5 rounded-lg border tint-war space-y-1">
+          <div class="font-bold text-[var(--warning)]">🔍 还差最后一口气在哪？</div>
+          <div class="text-[var(--muted-foreground)] leading-relaxed">
+            ① <strong>每次只拿 1 颗糖</strong>（58条 2B 标量读）→ 下节 <strong>v2</strong> 一把抓 8 颗!<br/>
+            ② <strong>收尾抄黑板停 6 次</strong>（6条 BAR.SYNC）→ <strong>v3</strong> 改口袋传纸条归 0!
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- 底部一句话大白话 -->
+    <div id="bottom-note" class="pt-2 border-t border-[var(--card-border)] text-xs leading-relaxed"></div>
+  </div>
+    </section>
+
+    <footer class="v-pager">
+      <a class="v-pager-link" href="./04_ptxas_register_spill.html">← 上一节：04 · 随身口袋与 ptxas -v / 0 Spill…</a>
+      <a class="v-pager-link" href="./index.html">📚 全部 22 个互动图解</a>
+      <a class="v-pager-link" href="./06_qwen4_layer_shapes.html">下一节：06 · 1 层 Qwen4 主投影 / MoE Gate… →</a>
+    </footer>
+  </main>
+<script>
+    const MAX_BW = 382.94;
+    const DATA = {
+      '2048x2048': {
+        grid: '工队 8 → 256 个 (36/36 SM 全满)',
+        speedup: '暴涨 7.17× · 追到官方 92.2%！',
+        v0: { us: 190.88, bw: 43.99, mbu: 11.49 },
+        v1: { us: 26.62,  bw: 315.38, mbu: 82.36 },
+        cb: { us: 24.54,  bw: 342.11, mbu: 89.34 },
+        note: '<span class="font-semibold text-[var(--success)]">主投影 2048×2048：</span>仅仅把“1人竖着拿”改成“32人横着拼车”，带宽从 <strong>43.99</strong> 飙到 <strong>315.38 GB/s（吃掉 5060 Ti 极限的 82.4%！）</strong>，一步就追到英伟达官方库的 <strong>92.2%</strong>！而且热 L2 飙到 <strong>1085 GB/s</strong>，证明之前的拥堵彻底疏通了！'
+      },
+      '512x2048': {
+        grid: '工队 2 → 64 个 (2/36 → 36/36 SM!)',
+        speedup: '暴涨 15.50× · 追到官方 97.9%！',
+        v0: { us: 190.50, bw: 11.04, mbu: 2.88 },
+        v1: { us: 12.29,  bw: 171.08, mbu: 44.68 },
+        cb: { us: 12.03,  bw: 174.72, mbu: 45.63 },
+        note: '<span class="font-semibold text-[var(--success)]">MoE Gate 512×2048：</span>最夸张的逆袭！以前 34 个车间在睡大觉，现在 <strong>64 个工队把 36 个车间全叫醒了</strong>，直接快了 <strong>15.5 倍</strong>，几乎追平官方（97.9%）！至于为什么连官方也才 174 GB/s？因为 64 个工队分给 36 个车间是“第1轮36个+第2轮剩28个（8个摸鱼）”的<strong>尾波效应</strong>，后面 <strong>v4 Split-K</strong> 专门干掉它！'
+      },
+      '2048x512': {
+        grid: '工队 8 → 256 个 (K 短，同步开销明显)',
+        speedup: '暴涨 5.03× · 追平官方 99.8%！',
+        v0: { us: 51.23, bw: 41.03, mbu: 10.72 },
+        v1: { us: 10.18, bw: 206.59, mbu: 53.95 },
+        cb: { us: 10.16, bw: 206.92, mbu: 54.03 },
+        note: '<span class="font-semibold text-[var(--success)]">MoE Down 2048×512：</span>已经跑出 <strong>10.18 µs vs 官方 10.16 µs（99.84% 打平！）</strong>。因为每行长度 K 只有 512，干活很快，收尾写黑板同步 6 次（BAR.SYNC）占的比重就很扎眼——等 <strong>v3 Warp Shuffle</strong> 把黑板同步砍掉，我们甚至有望<strong>反超 cuBLASLt</strong>！'
+      }
+    };
+
+    let cur = '2048x2048';
+    function render() {
+      const d = DATA[cur];
+      document.querySelectorAll('.s-btn').forEach(btn => {
+        const on = btn.dataset.s === cur;
+        btn.className = 's-btn px-2.5 py-1 rounded-md font-semibold border cursor-pointer ' + (
+          on ? 'bg-[var(--primary)] text-[var(--primary-foreground)] border-[var(--primary)]'
+             : 'border-[var(--border)] text-[var(--muted-foreground)]'
+        );
+      });
+      document.getElementById('speedup-pill').textContent = d.speedup;
+      document.getElementById('grid-hint').textContent = d.grid;
+
+      document.getElementById('v0-txt').textContent = `${d.v0.bw.toFixed(1)} GB/s (${d.v0.mbu.toFixed(1)}% · ${d.v0.us.toFixed(1)} µs)`;
+      document.getElementById('v1-txt').textContent = `${d.v1.bw.toFixed(1)} GB/s (${d.v1.mbu.toFixed(1)}% · ${d.v1.us.toFixed(1)} µs)`;
+      document.getElementById('cb-txt').textContent = `${d.cb.bw.toFixed(1)} GB/s (${d.cb.mbu.toFixed(1)}% · ${d.cb.us.toFixed(1)} µs)`;
+
+      document.getElementById('v0-bar').style.width = `${Math.max(2, d.v0.bw * 100 / MAX_BW).toFixed(1)}%`;
+      document.getElementById('v1-bar').style.width = `${Math.min(100, d.v1.bw * 100 / MAX_BW).toFixed(1)}%`;
+      document.getElementById('cb-bar').style.width = `${Math.min(100, d.cb.bw * 100 / MAX_BW).toFixed(1)}%`;
+
+      document.getElementById('bottom-note').innerHTML = d.note;
+    }
+
+    document.querySelectorAll('.s-btn').forEach(btn => {
+      btn.addEventListener('click', () => { cur = btn.dataset.s; render(); });
+    });
+    render();
+  </script>
+  <script>
+    (function () {
+      var btn = document.getElementById('v-theme-btn');
+      function syncLabel() {
+        var cur = document.documentElement.getAttribute('data-theme') || 'dark';
+        if (btn) btn.textContent = cur === 'dark' ? '☀️ 切换亮色' : '🌙 切换暗色';
+      }
+      syncLabel();
+      if (btn) {
+        btn.addEventListener('click', function () {
+          var cur = document.documentElement.getAttribute('data-theme') || 'dark';
+          var next = cur === 'dark' ? 'light' : 'dark';
+          document.documentElement.setAttribute('data-theme', next);
+          try { localStorage.setItem('qwen4-sm120-theme', next); } catch (e) {}
+          syncLabel();
+          window.dispatchEvent(new Event('themechange'));
+        });
+      }
+    })();
+  </script>
+</body>
+</html>

@@ -1,0 +1,1507 @@
+<!DOCTYPE html>
+<html lang="zh-CN" data-theme="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>24 · 第 3 关：GDN 线性记忆 &amp; QSA 稀疏注意力（3.1–3.5） | qwen4-sm120 离线互动图解</title>
+  <script>
+    (function () {
+      try {
+        var t = localStorage.getItem('qwen4-sm120-theme') || 'dark';
+        document.documentElement.setAttribute('data-theme', t);
+      } catch (e) {
+        document.documentElement.setAttribute('data-theme', 'dark');
+      }
+    })();
+  </script>
+  <link rel="stylesheet" href="./shared_theme.css" />
+  <style>
+    .bar-fill { transition: width 420ms cubic-bezier(0.22, 1, 0.36, 1); }
+    .tile-anim { transition: all 200ms ease; }
+    .cell-box {
+      border-radius: 8px;
+      border: 1px solid var(--card-border);
+      transition: transform 180ms ease, background-color 220ms ease, border-color 220ms ease, box-shadow 220ms ease;
+    }
+    .cell-box.pulse {
+      transform: scale(1.04);
+      box-shadow: 0 0 0 2px color-mix(in srgb, var(--primary) 35%, transparent);
+    }
+    .ring-slot {
+      border-radius: 10px;
+      border: 1px solid var(--card-border);
+      padding: 10px 8px;
+      text-align: center;
+      transition: all 220ms ease;
+    }
+    .ring-slot.active-write {
+      border-color: var(--success);
+      background: color-mix(in srgb, var(--success) 18%, transparent);
+      transform: translateY(-2px);
+    }
+    .ring-slot.shift-move {
+      border-color: var(--warning);
+      background: color-mix(in srgb, var(--warning) 16%, transparent);
+    }
+    .group-tile {
+      border-radius: 8px;
+      border: 1px solid var(--card-border);
+      background: var(--content);
+      padding: 6px 5px;
+      text-align: center;
+      cursor: pointer;
+      transition: all 180ms ease;
+      user-select: none;
+    }
+    .group-tile:hover {
+      border-color: var(--primary);
+      transform: translateY(-1px);
+    }
+    .group-tile.picked {
+      border-color: var(--success);
+      background: color-mix(in srgb, var(--success) 18%, transparent);
+      box-shadow: 0 0 0 1px color-mix(in srgb, var(--success) 40%, transparent);
+    }
+    .group-tile.dropped {
+      opacity: 0.45;
+    }
+    .layer-chip {
+      height: 22px;
+      border-radius: 5px;
+      font-size: 10px;
+      font-weight: 700;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      border: 1px solid transparent;
+    }
+    .layer-gdn {
+      background: color-mix(in srgb, var(--primary) 18%, transparent);
+      border-color: color-mix(in srgb, var(--primary) 55%, transparent);
+      color: var(--primary);
+    }
+    .layer-qsa {
+      background: color-mix(in srgb, var(--warning) 20%, transparent);
+      border-color: color-mix(in srgb, var(--warning) 65%, transparent);
+      color: var(--warning);
+    }
+    .formula-chip {
+      font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+      font-size: 12px;
+      padding: 6px 10px;
+      border-radius: 8px;
+      background: var(--content);
+      border: 1px solid var(--card-border);
+      display: inline-block;
+    }
+    .range-input {
+      width: 100%;
+      accent-color: var(--primary);
+      cursor: pointer;
+    }
+    .data-table {
+      width: 100%;
+      border-collapse: collapse;
+      font-size: 12px;
+    }
+    .data-table th,
+    .data-table td {
+      padding: 8px 10px;
+      border-bottom: 1px solid var(--card-border);
+      text-align: left;
+      vertical-align: top;
+    }
+    .data-table th {
+      color: var(--muted-foreground);
+      font-weight: 600;
+      background: color-mix(in srgb, var(--content) 80%, transparent);
+    }
+    .sm-grid-36 {
+      display: grid;
+      grid-template-columns: repeat(9, minmax(0, 1fr));
+      gap: 4px;
+    }
+    @media (min-width: 640px) {
+      .sm-grid-36 {
+        grid-template-columns: repeat(12, minmax(0, 1fr));
+      }
+    }
+    .sm-dot {
+      border-radius: 5px;
+      padding: 4px 2px;
+      text-align: center;
+      font-size: 10px;
+      font-weight: 700;
+      border: 1px solid var(--card-border);
+      transition: all 200ms ease;
+    }
+    .sm-dot.busy {
+      background: color-mix(in srgb, var(--success) 20%, transparent);
+      border-color: var(--success);
+      color: var(--success);
+    }
+    .sm-dot.idle {
+      background: color-mix(in srgb, var(--muted-foreground) 8%, transparent);
+      color: var(--muted-foreground);
+    }
+  </style>
+</head>
+<body class="bg-[var(--background)] text-[var(--foreground)] antialiased m-0 p-0">
+
+  <!-- 统一顶栏 -->
+  <nav class="v-topbar" aria-label="课程导航">
+    <div class="v-topbar-inner">
+      <div class="v-nav-group">
+        <a class="v-nav-btn" href="./index.html">← 返回课程总目录</a>
+        <a class="v-nav-btn v-nav-btn-pri" href="../../LEARNING_GRAPH.html#3.1">🕸️ 打开知识网</a>
+      </div>
+      <div class="v-crumb">
+        <span class="v-crumb-badge">24 / 26 · 第 3 关</span>
+        <span>GDN 线性记忆 &amp; QSA 稀疏注意力（3.1–3.5）</span>
+      </div>
+      <div class="v-nav-group">
+        <a class="v-nav-btn" href="./23_stage2_gemm_pipeline.html" title="上一节：23 · 第 2 关算力墙 Tensor Core GEMM">‹ 23</a>
+        <a class="v-nav-btn" href="./25_stage4_fusion_pdl_visual.html" title="下一节：25 · 第 4 关算子融合、StaticArena 与 Blackwell PDL">25 ›</a>
+        <button id="v-theme-btn" type="button" class="v-nav-btn">☀️ 切换亮色</button>
+      </div>
+    </div>
+  </nav>
+
+  <div class="max-w-5xl mx-auto px-4 py-5 sm:px-6 sm:py-7 space-y-5 min-w-0">
+
+    <!-- 页头 -->
+    <header class="space-y-2">
+      <div class="flex flex-wrap items-center gap-2">
+        <span class="px-2.5 py-0.5 rounded-full text-xs font-semibold tint-pri border text-[var(--primary)]">第 3 关 · 序列核心零黑话图解</span>
+        <span class="px-2.5 py-0.5 rounded-full text-xs font-semibold tint-ok border text-[var(--success)]">✅ 第 3 关 3.1–3.5 真卡实测全绿 PASS · 0 spill · 零 cuBLAS</span>
+      </div>
+      <h1 class="text-xl sm:text-2xl font-bold tracking-tight">Qwen4 的“左右脑混合记忆术”：30 层速记小本 + 10 层目录精查</h1>
+      <p class="text-sm text-[var(--muted-foreground)] leading-relaxed">
+        传统大模型每聊一句都要把全部历史原封不动留着（KV Cache 越聊越爆显存）。<strong>Qwen4-35B-A3B</strong> 把 40 层拆成两拨：
+        <strong>30 层用 Gated DeltaNet（固定 2 MiB 速记本，边读边改笔记）</strong>，<strong>10 层用 QSA 稀疏注意力（先扫压缩目录，只翻最关键的 2048 个词）</strong>。
+        下面 5 个可动手小实验，带你一口气看懂第 3 关 <code>3.1 ~ 3.5</code> 全部 5 个零 cuBLAS 原生 <code>sm_120a</code> 内核！
+      </p>
+    </header>
+
+    <!-- 真卡验收成绩横幅 -->
+    <div class="rounded-xl border tint-ok p-3.5 flex flex-wrap items-start justify-between gap-3">
+      <div class="space-y-1 flex-1 min-w-0">
+        <div class="text-xs font-bold text-[var(--success)]">✅ 第 3 关 3.1–3.5 真卡实测全绿 PASS（RTX 5060 Ti 16 GB · 冷 L2 CUDA Graph · 全员 0 B stack / 0 spill）</div>
+        <p class="text-xs text-[var(--foreground)] leading-relaxed">
+          本关全部 5 个零 cuBLAS 核心模块（<code>kernels/gdn_kernels.cu</code> 与 <code>kernels/qsa_kernels.cu</code> 共 17 核）已由 <code>@gpu-judge</code> 在本机 <strong>RTX 5060 Ti 16 GB</strong> 上通过 4 道铁面门禁（<code>sm_120a</code> 编译、0 第三方算子库符号、全员 <strong>0 B stack / 0 spill</strong>、FP64 逐元素精度 PASS + 冷 L2 CUDA Graph 跑分）：
+          <strong>3.1 GDN Decode 跑出 10.24 µs（min 9.09 µs / 412.04 GB/s）直接反超 Infernix（11.01 µs）</strong>；<strong>3.3 Chunk-64 WY 8K 跑出 3.546 ms 齐平 FLA</strong>；<strong>3.4 Indexer 512/512 + 对抗平局全过（12.3–28.7 µs）</strong>；<strong>3.5 手写 D=256 FlashAttention Prefill 跑出 855.9 µs（40.15 TF / 4K 41.18 TF）正面反超 torch_sdpa 与 FlashInfer！</strong>
+        </p>
+      </div>
+      <div class="text-xs font-mono px-2.5 py-1.5 rounded-lg bg-[var(--content)] border border-[var(--card-border)] shrink-0">
+        <div class="text-[var(--muted-foreground)]">本机真卡验收战绩</div>
+        <div class="font-bold text-[var(--success)]">GDN: 10.24 µs · 412 GB/s</div>
+        <div class="font-bold text-[var(--primary)]">QSA FA: 40.15 / 41.18 TF</div>
+      </div>
+    </div>
+
+    <!-- 主标签页导航 -->
+    <nav class="flex gap-2 overflow-x-auto whitespace-nowrap pb-1 border-b border-[var(--border)]" role="tablist">
+      <button data-tab="gdn" class="tab-btn px-3.5 py-2 rounded-t-lg text-sm font-semibold border-b-2 cursor-pointer">
+        ① Gated DeltaNet 速记本（30/40 层 · 3.1–3.3）
+      </button>
+      <button data-tab="qsa" class="tab-btn px-3.5 py-2 rounded-t-lg text-sm font-semibold border-b-2 cursor-pointer">
+        ② QSA 稀疏翻书术（10/40 层 · 3.4–3.5）
+      </button>
+      <button data-tab="overview" class="tab-btn px-3.5 py-2 rounded-t-lg text-sm font-semibold border-b-2 cursor-pointer">
+        ③ 40 层总览 &amp; 标杆对照 &amp; 黑话词典
+      </button>
+    </nav>
+
+    <!-- ================================================================== -->
+    <!-- TAB 1: Gated DeltaNet (3.1 ~ 3.3)                                  -->
+    <!-- ================================================================== -->
+    <section id="panel-gdn" class="tab-panel space-y-5">
+
+      <!-- 3.1A: 固定 2 MiB 记忆本 vs KV Cache 爆炸 -->
+      <div class="bg-[var(--card)] border border-[var(--border)] rounded-xl p-4 sm:p-5 space-y-4">
+        <div class="flex flex-wrap items-center justify-between gap-3 pb-3 border-b border-[var(--card-border)]">
+          <div>
+            <div class="flex items-center gap-2">
+              <span class="px-2 py-0.5 rounded-full text-xs font-semibold pill-pri">3.1 · GDN 固定记忆</span>
+              <h2 class="text-base font-bold">实验 1A：聊天越来越长，为什么 GDN 显存永远锁死 2 MiB / 层？</h2>
+            </div>
+            <p class="text-xs text-[var(--muted-foreground)] mt-1">
+              拖动下面的“聊天长度”滑块，对比传统注意力把每句话全抄下来（KV Cache 爆炸）与 GDN 只维护一本固定大小的 <strong>32×128×128 FP32 速记本（每层恰好 2.0 MiB）</strong>。
+            </p>
+          </div>
+          <div class="text-right">
+            <div class="text-xs text-[var(--muted-foreground)]">当前对话长度</div>
+            <div id="kv-seq-label" class="text-lg font-bold font-mono text-[var(--primary)]">32,768 词（32K）</div>
+          </div>
+        </div>
+
+        <div class="space-y-2">
+          <div class="flex justify-between text-xs text-[var(--muted-foreground)] font-mono">
+            <span>1K</span><span>4K</span><span>16K</span><span>32K</span><span>64K</span><span>128K</span>
+          </div>
+          <input id="kv-seq-slider" type="range" min="0" max="5" step="1" value="3" class="range-input" />
+        </div>
+
+        <div class="grid grid-cols-1 md:grid-cols-3 gap-3">
+          <!-- 传统 KV Cache -->
+          <div class="p-3.5 rounded-xl bg-[var(--content)] border border-[var(--card-border)] space-y-2">
+            <div class="flex items-center justify-between">
+              <span class="text-xs font-bold text-[var(--error)]">传统注意力 30 层 KV Cache</span>
+              <span class="text-xs font-mono text-[var(--muted-foreground)]">按 Hkv=8, D=128</span>
+            </div>
+            <div id="kv-trad-val" class="text-xl font-bold font-mono text-[var(--error)]">3.75 GiB</div>
+            <div class="w-full h-3 rounded-full bg-[var(--background)] overflow-hidden border border-[var(--card-border)]">
+              <div id="kv-trad-bar" class="h-full bg-[var(--error)] bar-fill" style="width: 25%"></div>
+            </div>
+            <p id="kv-trad-note" class="text-xs text-[var(--muted-foreground)]">每聊 1 个词就永久多占一份显存，128K 时 30 层直接吃掉 15.0 GiB！</p>
+          </div>
+
+          <!-- 极致 GQA KV Cache -->
+          <div class="p-3.5 rounded-xl bg-[var(--content)] border border-[var(--card-border)] space-y-2">
+            <div class="flex items-center justify-between">
+              <span class="text-xs font-bold text-[var(--warning)]">哪怕极致 GQA 8:1（30 层）</span>
+              <span class="text-xs font-mono text-[var(--muted-foreground)]">按 Hkv=2, D=256</span>
+            </div>
+            <div id="kv-gqa-val" class="text-xl font-bold font-mono text-[var(--warning)]">1.88 GiB</div>
+            <div class="w-full h-3 rounded-full bg-[var(--background)] overflow-hidden border border-[var(--card-border)]">
+              <div id="kv-gqa-bar" class="h-full bg-[var(--warning)] bar-fill" style="width: 12.5%"></div>
+            </div>
+            <p class="text-xs text-[var(--muted-foreground)]">比传统省一半，但仍随对话长度线性暴涨，吐字时每次还要把整本历史从显存搬一遍。</p>
+          </div>
+
+          <!-- GDN 固定状态 -->
+          <div class="p-3.5 rounded-xl tint-ok border space-y-2">
+            <div class="flex items-center justify-between">
+              <span class="text-xs font-bold text-[var(--success)]">GDN 30 层固定记忆本</span>
+              <span class="text-xs font-mono text-[var(--success)]">32×128×128 FP32</span>
+            </div>
+            <div id="kv-gdn-val" class="text-xl font-bold font-mono text-[var(--success)]">60.0 MiB（恒定！）</div>
+            <div class="w-full h-3 rounded-full bg-[var(--background)] overflow-hidden border border-[var(--card-border)]">
+              <div id="kv-gdn-bar" class="h-full bg-[var(--success)] bar-fill" style="width: 2%"></div>
+            </div>
+            <p id="kv-gdn-ratio" class="text-xs text-[var(--foreground)]">比传统 KV 省 <strong>64×</strong>！无论聊到 1K 还是 128K，单层永远只读/写 2.0 MiB 状态。</p>
+          </div>
+        </div>
+
+        <div class="p-3 rounded-lg bg-[var(--content)] border border-[var(--card-border)] text-xs text-[var(--muted-foreground)] flex flex-wrap items-center justify-between gap-2">
+          <span>
+            💡 <strong>非对称 GVA 2:1 巧思</strong>：Qwen4 的 GDN 只有 <strong>16 个 K 钥匙头</strong>，却配了 <strong>32 个 V 笔记头</strong>——每 2 个 V 头共用同一把 K 钥匙，搬运更轻、记账维度翻倍！
+          </span>
+          <span class="font-mono text-[var(--success)] font-bold">✅ 本机实测：10.24 µs（min 9.09 µs · 412.04 GB/s，3.39× 加速，反超 Infernix 11.01 µs！）</span>
+        </div>
+      </div>
+
+      <!-- 3.1B: 可手玩 Delta Rule 小记事本 -->
+      <div class="bg-[var(--card)] border border-[var(--border)] rounded-xl p-4 sm:p-5 space-y-4">
+        <div class="flex flex-wrap items-center justify-between gap-3 pb-3 border-b border-[var(--card-border)]">
+          <div>
+            <div class="flex items-center gap-2">
+              <span class="px-2 py-0.5 rounded-full text-xs font-semibold pill-ok">3.1 · 融合递推内核</span>
+              <h2 class="text-base font-bold">实验 1B：亲手操纵“遗忘门 exp(g)”和“改错笔 β”（Delta Rule 模拟器）</h2>
+            </div>
+            <p class="text-xs text-[var(--muted-foreground)] mt-1">
+              为什么叫 <strong>Gated DeltaNet</strong>？因为新词进来时它不是傻傻往上叠，而是先给旧记忆<strong>打折遗忘</strong>（<code>exp(g)</code>），再查查旧本子里记得对不对，<strong>只把差错（Delta）按力度 β 改写进去</strong>！
+            </p>
+          </div>
+          <div class="flex flex-wrap gap-2 text-xs">
+            <button id="gdn-feed-btn" type="button" class="px-3 py-1.5 rounded-lg font-semibold bg-[var(--primary)] text-[var(--primary-foreground)] cursor-pointer">
+              ▶ 喂进 1 个新词
+            </button>
+            <button id="gdn-burst-btn" type="button" class="px-3 py-1.5 rounded-lg border border-[var(--border)] bg-[var(--secondary)] text-[var(--secondary-foreground)] cursor-pointer">
+              连喂 4 词
+            </button>
+            <button id="gdn-reset-btn" type="button" class="px-3 py-1.5 rounded-lg border border-[var(--border)] bg-[var(--content)] text-[var(--foreground)] cursor-pointer">
+              清空本子
+            </button>
+          </div>
+        </div>
+
+        <!-- 两个滑块 + 新词预设 -->
+        <div class="grid grid-cols-1 md:grid-cols-3 gap-3">
+          <div class="p-3 rounded-xl bg-[var(--content)] border border-[var(--card-border)] space-y-1.5">
+            <div class="flex justify-between text-xs">
+              <span class="font-semibold">① 遗忘门保留率 <code>exp(g)</code></span>
+              <span id="gdn-decay-val" class="font-mono font-bold text-[var(--primary)]">0.85</span>
+            </div>
+            <input id="gdn-decay-slider" type="range" min="0.20" max="0.98" step="0.01" value="0.85" class="range-input" />
+            <div class="text-xs text-[var(--muted-foreground)]">越接近 1 记得越久；拉低到 0.3 会迅速“忘掉旧话题”。</div>
+          </div>
+
+          <div class="p-3 rounded-xl bg-[var(--content)] border border-[var(--card-border)] space-y-1.5">
+            <div class="flex justify-between text-xs">
+              <span class="font-semibold">② 改错写入率 <code>β</code></span>
+              <span id="gdn-beta-val" class="font-mono font-bold text-[var(--success)]">0.65</span>
+            </div>
+            <input id="gdn-beta-slider" type="range" min="0.05" max="1.00" step="0.05" value="0.65" class="range-input" />
+            <div class="text-xs text-[var(--muted-foreground)]">β 越大，发现旧记忆有误时改写得越果断（β=1 表示彻底覆盖成新值）。</div>
+          </div>
+
+          <div class="p-3 rounded-xl bg-[var(--content)] border border-[var(--card-border)] space-y-1.5">
+            <div class="text-xs font-semibold">③ 下一个要喂进来的词（已自动 L2 归一化）</div>
+            <div id="gdn-next-token" class="text-xs font-bold text-[var(--warning)]">词 #1：「主角叫林风」（钥匙 k 指向“人物槽”）</div>
+            <div id="gdn-step-counter" class="text-xs font-mono text-[var(--muted-foreground)]">已喂入步数：t = 0</div>
+          </div>
+        </div>
+
+        <!-- 4x4 小记忆本矩阵 + 三步账单 -->
+        <div class="grid grid-cols-1 lg:grid-cols-12 gap-4">
+          <div class="lg:col-span-6 p-3.5 rounded-xl bg-[var(--content)] border border-[var(--card-border)] space-y-2.5">
+            <div class="flex items-center justify-between text-xs">
+              <span class="font-bold">记忆矩阵 S（微缩 4×4 演示，真卡为 128×128 × 32 头）</span>
+              <span class="text-[var(--muted-foreground)]">行 = 记忆槽 k · 列 = 特征值 v</span>
+            </div>
+            <div id="gdn-state-grid" class="grid grid-cols-4 gap-2"></div>
+            <div class="flex items-center justify-between text-xs text-[var(--muted-foreground)] pt-1">
+              <span>🟦 正值越深 = 印象越强</span>
+              <span>🟧 负值 = 反向抑制</span>
+              <span>⬜ 接近 0 = 已遗忘</span>
+            </div>
+          </div>
+
+          <div class="lg:col-span-6 space-y-2.5">
+            <div class="p-3 rounded-xl bg-[var(--content)] border border-[var(--card-border)] space-y-1.5">
+              <div class="text-xs font-bold text-[var(--primary)]">单核内部 4 步一气呵成（绝不中途落盘，0 spill）</div>
+              <div id="gdn-step-log" class="space-y-1.5 text-xs leading-relaxed"></div>
+            </div>
+            <div class="p-3 rounded-xl tint-pri border text-xs space-y-1">
+              <div class="font-bold text-[var(--primary)]">🔧 我们在 <code>kernels/gdn_kernels.cu</code> 的硬件提速诀窍</div>
+              <p class="text-[var(--muted-foreground)] leading-relaxed">
+                把 1 个头拆成 8 个 CTA，共派 <strong>256 个 CTA</strong> 塞满 5060 Ti 的 36 个 SM；每个线程先用 <code>float4</code> 一次性把 4 行状态全搬进寄存器隐藏显存延迟，再在寄存器里用 Warp Shuffle 规约完成 L2 归一化、门控、Delta 改写和 <code>q</code> 读出，<strong>48 regs、0 SMEM、0 spill</strong> —— 实测 <strong>10.24 µs（412.04 GB/s，92.0% GDDR7 理论带宽）</strong>，对比朴素核 <code>34.82 µs</code> 提速 <strong>3.39×</strong>！
+              </p>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- 3.2: W=4 环形短卷积窗口 -->
+      <div class="bg-[var(--card)] border border-[var(--border)] rounded-xl p-4 sm:p-5 space-y-4">
+        <div class="flex flex-wrap items-center justify-between gap-3 pb-3 border-b border-[var(--card-border)]">
+          <div>
+            <div class="flex items-center gap-2">
+              <span class="px-2 py-0.5 rounded-full text-xs font-semibold pill-ok">3.2 · 因果短卷积 W=4</span>
+              <h2 class="text-base font-bold">实验 1C：为什么“4 格小转盘（环形缓冲）”比“整体往前挪”快 3 倍？</h2>
+            </div>
+            <p class="text-xs text-[var(--muted-foreground)] mt-1">
+              在进 GDN 主记忆前，Qwen4 会先把<strong>最近 4 个词</strong>做一次局部混合（因果卷积 <code>W=4, C=8192</code>）再过 SiLU 激活。点一下按钮看看每吐 1 个新词时显存到底发生了什么！
+            </p>
+          </div>
+          <div class="flex flex-wrap gap-2 text-xs">
+            <button id="conv-step-btn" type="button" class="px-3 py-1.5 rounded-lg font-semibold bg-[var(--primary)] text-[var(--primary-foreground)] cursor-pointer">
+              ▶ 来 1 个新词
+            </button>
+            <button id="conv-auto-btn" type="button" class="px-3 py-1.5 rounded-lg border border-[var(--border)] bg-[var(--secondary)] text-[var(--secondary-foreground)] cursor-pointer">
+              自动连播
+            </button>
+            <button id="conv-reset-btn" type="button" class="px-3 py-1.5 rounded-lg border border-[var(--border)] bg-[var(--content)] text-[var(--foreground)] cursor-pointer">
+              重置
+            </button>
+          </div>
+        </div>
+
+        <div class="grid grid-cols-1 lg:grid-cols-2 gap-4">
+          <!-- 笨办法：Shift -->
+          <div class="p-3.5 rounded-xl bg-[var(--content)] border border-[var(--card-border)] space-y-3">
+            <div class="flex items-center justify-between">
+              <span class="text-xs font-bold text-[var(--error)]">❌ 笨办法：挪座位式移位（Shift Buffer）</span>
+              <span id="conv-shift-writes" class="text-xs font-mono font-bold text-[var(--error)]">累计显存写入：0 格</span>
+            </div>
+            <div id="conv-shift-slots" class="grid grid-cols-4 gap-2"></div>
+            <p class="text-xs text-[var(--muted-foreground)]">
+              每来 1 个新词，必须把 <code>[1→0, 2→1, 3→2]</code> 集体搬家，再把新词写进 <code>[3]</code> —— <strong>每步白白写 3 遍旧数据</strong>，总共 4 次写入！
+            </p>
+          </div>
+
+          <!-- 聪明办法：Ring Buffer -->
+          <div class="p-3.5 rounded-xl tint-ok border space-y-3">
+            <div class="flex items-center justify-between">
+              <span class="text-xs font-bold text-[var(--success)]">✅ 聪明办法：4 格转盘环形缓冲（Ring Buffer）</span>
+              <span id="conv-ring-writes" class="text-xs font-mono font-bold text-[var(--success)]">累计显存写入：0 格</span>
+            </div>
+            <div id="conv-ring-slots" class="grid grid-cols-4 gap-2"></div>
+            <p id="conv-ring-desc" class="text-xs text-[var(--foreground)]">
+              4 个座位原地不动！只把指针 <code>ring_pos = (ring_pos + 1) &amp; 3</code> 转 1 格，直接覆盖最老座位 —— <strong>每步仅写 1 格</strong>，并顺手融合 <strong>SiLU</strong> 输出！
+            </p>
+          </div>
+        </div>
+
+        <div class="flex flex-wrap items-center justify-between gap-2 text-xs text-[var(--muted-foreground)] pt-1">
+          <span>📦 <strong>128-bit 拼车读写</strong>：每个线程用 <code>uint4</code> 一把抓 8 个 BF16 通道；Prefill 路径把 4 格窗口全放寄存器里滑动，收尾无竞态更新环形尾状态。</span>
+          <span class="font-mono text-[var(--success)] font-bold">✅ 本机实测：Decode 4.13 µs（56 regs）· Prefill 8K 721.52 µs（372.16 GB/s，97.2% D2D）</span>
+        </div>
+      </div>
+
+      <!-- 3.3: 串行 vs Chunk-64 WY 并行化 -->
+      <div class="bg-[var(--card)] border border-[var(--border)] rounded-xl p-4 sm:p-5 space-y-4">
+        <div class="flex flex-wrap items-center justify-between gap-3 pb-3 border-b border-[var(--card-border)]">
+          <div>
+            <div class="flex items-center gap-2">
+              <span class="px-2 py-0.5 rounded-full text-xs font-semibold pill-pri">3.3 · Chunk-64 WY 并行</span>
+              <h2 class="text-base font-bold">实验 1D：一口气读入 8192 个词（Prefill），为什么不能一个词一个词排队算？</h2>
+            </div>
+            <p class="text-xs text-[var(--muted-foreground)] mt-1">
+              点击“运行对比动画”，直观感受 <strong>8192 步排队串行</strong> 与 <strong>切成 128 块 × Chunk-64 用 Tensor Core 并行算</strong> 的天壤之别！
+            </p>
+          </div>
+          <div class="flex flex-wrap gap-2 text-xs">
+            <button id="wy-play-btn" type="button" class="px-3 py-1.5 rounded-lg font-semibold bg-[var(--primary)] text-[var(--primary-foreground)] cursor-pointer">
+              ▶ 播放 8192 词处理对比
+            </button>
+            <button id="wy-reset-btn" type="button" class="px-3 py-1.5 rounded-lg border border-[var(--border)] bg-[var(--content)] text-[var(--foreground)] cursor-pointer">
+              重置
+            </button>
+          </div>
+        </div>
+
+        <div class="grid grid-cols-1 lg:grid-cols-2 gap-4">
+          <!-- 串行 -->
+          <div class="p-3.5 rounded-xl bg-[var(--content)] border border-[var(--card-border)] space-y-3">
+            <div class="flex items-center justify-between">
+              <span class="text-xs font-bold text-[var(--error)]">🐢 朴素逐步串行（Serial Recurrence）</span>
+              <span id="wy-serial-pct" class="text-xs font-mono font-bold text-[var(--error)]">0 / 8192 词</span>
+            </div>
+            <div class="w-full h-4 rounded-lg bg-[var(--background)] overflow-hidden border border-[var(--card-border)]">
+              <div id="wy-serial-bar" class="h-full bg-[var(--error)] bar-fill" style="width: 0%"></div>
+            </div>
+            <div class="grid grid-cols-2 gap-2 text-xs">
+              <div class="p-2 rounded-lg bg-[var(--background)] border border-[var(--card-border)]">
+                <div class="text-[var(--muted-foreground)]">为什么慢？</div>
+                <div class="font-semibold mt-0.5">每词等上 1 词算完，强行串行 8192 拍，Tensor Core 全程摸鱼！</div>
+              </div>
+              <div class="p-2 rounded-lg bg-[var(--background)] border border-[var(--card-border)]">
+                <div class="text-[var(--muted-foreground)]">本机朴素串行实测（8K）</div>
+                <div class="font-mono font-bold text-[var(--error)] mt-0.5">本机串行：14.528 ms</div>
+                <div class="font-mono text-[var(--muted-foreground)]">xinfer 串行：36.02 ms</div>
+              </div>
+            </div>
+          </div>
+
+          <!-- Chunk-64 WY 并行 -->
+          <div class="p-3.5 rounded-xl tint-ok border space-y-3">
+            <div class="flex items-center justify-between">
+              <span class="text-xs font-bold text-[var(--success)]">🚀 Chunk-64 WY 分块 + sm_120a Tensor Core</span>
+              <span id="wy-chunk-pct" class="text-xs font-mono font-bold text-[var(--success)]">0 / 128 块（每块 64 词）</span>
+            </div>
+            <div class="w-full h-4 rounded-lg bg-[var(--background)] overflow-hidden border border-[var(--card-border)]">
+              <div id="wy-chunk-bar" class="h-full bg-[var(--success)] bar-fill" style="width: 0%"></div>
+            </div>
+            <div class="grid grid-cols-2 gap-2 text-xs">
+              <div class="p-2 rounded-lg bg-[var(--background)] border border-[var(--card-border)]">
+                <div class="text-[var(--muted-foreground)]">怎么提速 10~23 倍？</div>
+                <div class="font-semibold mt-0.5">块内 64 词打包成 64×64 矩阵喂给 <code>mma.sync</code> 猛算，块间只扫 128 步！</div>
+              </div>
+              <div class="p-2 rounded-lg bg-[var(--background)] border border-[var(--card-border)]">
+                <div class="text-[var(--muted-foreground)]">✅ 本机实测（240 regs / 0 spill）</div>
+                <div class="font-mono font-bold text-[var(--success)] mt-0.5">3.546 ms (2.310 Mtok/s, 4.10×)</div>
+                <div class="font-mono text-[var(--muted-foreground)]">齐平 FLA 3.49 ms · Infernix 1.56 ms</div>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- 2-Kernel 流水线拆解 -->
+        <div class="grid grid-cols-1 md:grid-cols-2 gap-3 text-xs">
+          <div class="p-3 rounded-xl bg-[var(--content)] border border-[var(--card-border)] space-y-1">
+            <div class="font-bold text-[var(--primary)]">阶段 1：WY 块内预备核（<code>gdn_chunk64_wy_prepare_kernel</code>）</div>
+            <p class="text-[var(--muted-foreground)] leading-relaxed">
+              128 块全部并行开干！一次性算好每块 64 个词的 L2 归一化、下三角依赖矩阵 <code>KK / QK</code>（<code>mma.sync.m16n8k16</code>），再用 Exact FP32 前代法求出逆矩阵 <code>A = (I + L)⁻¹</code>。因为 2 个 V 头共享 1 个 K 头，<code>KK/QK</code> 只需算一次！
+            </p>
+          </div>
+          <div class="p-3 rounded-xl bg-[var(--content)] border border-[var(--card-border)] space-y-1">
+            <div class="font-bold text-[var(--success)]">阶段 2：状态常驻融合输出核（<code>gdn_chunk64_fused_scan_output_kernel</code>）</div>
+            <p class="text-[var(--muted-foreground)] leading-relaxed">
+              派 128 个 CTA（32 头 × 4 条带）把状态 <code>S^T</code> 死死锁在寄存器里跨块传递，边更新状态边用 Tensor Core 吐出最终输出 <code>O</code> —— <strong>彻底省掉中间 W、U、h 落盘（8K 序列少搬 268 MB 显存！）</strong>。
+            </p>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ================================================================== -->
+    <!-- TAB 2: QSA Sparse Attention (3.4 ~ 3.5)                            -->
+    <!-- ================================================================== -->
+    <section id="panel-qsa" class="tab-panel space-y-5 hidden">
+
+      <!-- 3.4: QSA Indexer 压缩目录 + GPU Top-512 -->
+      <div class="bg-[var(--card)] border border-[var(--border)] rounded-xl p-4 sm:p-5 space-y-4">
+        <div class="flex flex-wrap items-center justify-between gap-3 pb-3 border-b border-[var(--card-border)]">
+          <div>
+            <div class="flex items-center gap-2">
+              <span class="px-2 py-0.5 rounded-full text-xs font-semibold pill-war">3.4 · QSA 压缩目录索引器</span>
+              <h2 class="text-base font-bold">实验 2A：厚厚一本书怎么秒翻重点？4 词压成 1 条目录 + GPU 原地挑 Top-512！</h2>
+            </div>
+            <p class="text-xs text-[var(--muted-foreground)] mt-1">
+              每 4 层里有 1 层是 QSA 精准注意力层。遇到 32K 长上下文时，它不傻读全部 32,768 词，而是先<strong>每 4 词取均值压成目录</strong>，用 4 个超轻打分头打分，再在 GPU 原地选出得分最高的 <strong>512 组（固定 2048 词预算）</strong>！
+            </p>
+          </div>
+          <div class="flex flex-wrap gap-1.5 text-xs">
+            <button data-qsa-query="0" class="qsa-q-btn px-2.5 py-1.5 rounded-lg font-semibold border cursor-pointer">🔍 查人物设定</button>
+            <button data-qsa-query="1" class="qsa-q-btn px-2.5 py-1.5 rounded-lg font-semibold border cursor-pointer">🐛 查报错行号</button>
+            <button data-qsa-query="2" class="qsa-q-btn px-2.5 py-1.5 rounded-lg font-semibold border cursor-pointer">📜 查开头契约</button>
+          </div>
+        </div>
+
+        <!-- 真实规模计算条 -->
+        <div class="p-3 rounded-xl bg-[var(--content)] border border-[var(--card-border)] flex flex-wrap items-center justify-between gap-3 text-xs">
+          <div class="flex items-center gap-2">
+            <span class="font-semibold">切换真实长文本规模：</span>
+            <button data-qsa-len="8192" class="qsa-len-btn px-2.5 py-1 rounded-md border cursor-pointer font-mono">8K</button>
+            <button data-qsa-len="16384" class="qsa-len-btn px-2.5 py-1 rounded-md border cursor-pointer font-mono">16K</button>
+            <button data-qsa-len="32768" class="qsa-len-btn px-2.5 py-1 rounded-md border cursor-pointer font-mono">32K</button>
+            <button data-qsa-len="131072" class="qsa-len-btn px-2.5 py-1 rounded-md border cursor-pointer font-mono">128K</button>
+          </div>
+          <div id="qsa-scale-summary" class="font-mono text-[var(--success)] font-semibold"></div>
+        </div>
+
+        <!-- 32 格微缩目录互动墙（代表 N/4 组，选出 Top-8 代表真卡 Top-512） -->
+        <div class="space-y-2">
+          <div class="flex flex-wrap items-center justify-between gap-2 text-xs">
+            <span class="font-bold">微缩目录墙（32 组代表全部 4-token 压缩组 · 绿色 = GPU Radix Select 挑中的重点组 · 点任意格子可手动“加权变重要”）</span>
+            <span id="qsa-picked-badge" class="font-mono font-bold text-[var(--success)]">已命中 Top-8 组</span>
+          </div>
+          <div id="qsa-group-grid" class="grid grid-cols-4 sm:grid-cols-8 gap-2"></div>
+        </div>
+
+        <!-- 三步流水线说明 + GQA 8:1 + Partial RoPE -->
+        <div class="grid grid-cols-1 md:grid-cols-3 gap-3 text-xs">
+          <div class="p-3 rounded-xl bg-[var(--content)] border border-[var(--card-border)] space-y-1">
+            <div class="font-bold text-[var(--primary)]">① 4 词压 1 组（压缩比 4:1）</div>
+            <p class="text-[var(--muted-foreground)] leading-relaxed">
+              用 128-bit <code>uint4</code> 向量化把每 4 个相邻词的索引键取平均，目录长度瞬间砍成 <code>1/4</code>。
+            </p>
+          </div>
+          <div class="p-3 rounded-xl bg-[var(--content)] border border-[var(--card-border)] space-y-1">
+            <div class="font-bold text-[var(--warning)]">② 4 裁判打分 + GPU 原地 Radix Select</div>
+            <p class="text-[var(--muted-foreground)] leading-relaxed">
+              4 个轻头（<code>D=128</code>）算 <code>ReLU(q·k)</code> 汇总打分；单 CTA 512 线程 4 趟 8-bit 基数筛选直接产出升序 Top-512 组号 —— <strong>零 CPU 拷贝、零同步停顿！</strong>
+            </p>
+          </div>
+          <div class="p-3 rounded-xl tint-pri border space-y-1">
+            <div class="font-bold text-[var(--primary)]">③ GQA 8:1 + 25% 局部 RoPE</div>
+            <p class="text-[var(--muted-foreground)] leading-relaxed">
+              <strong>16 个 Q 头共用 2 个 KV 头</strong>（8 人拼一份 KV 车，省 8× 显存搬运）；256 维里只给前 <strong>64 维</strong>转位置编码，后 192 维原样直通！
+            </p>
+          </div>
+        </div>
+      </div>
+
+      <!-- 3.5A: Online Softmax 不落盘 N×N -->
+      <div class="bg-[var(--card)] border border-[var(--border)] rounded-xl p-4 sm:p-5 space-y-4">
+        <div class="flex flex-wrap items-center justify-between gap-3 pb-3 border-b border-[var(--card-border)]">
+          <div>
+            <div class="flex items-center gap-2">
+              <span class="px-2 py-0.5 rounded-full text-xs font-semibold pill-ok">3.5 · Online Softmax</span>
+              <h2 class="text-base font-bold">实验 2B：为什么绝不能把 N×N 分数表写回显存？亲手玩转“后悔药”在线 Softmax！</h2>
+            </div>
+            <p class="text-xs text-[var(--muted-foreground)] mt-1">
+              传统注意力必须先把所有词两两打分存成一张巨大的 <code>N×N</code> 表；而 FlashAttention / FlashDecoding 每次只读一小块，靠 3 个口袋数字 <code>(最大值 m, 分母 l, 累计输出 O)</code> 边读边修正，<strong>全程 0 字节 N×N 落盘</strong>！
+            </p>
+          </div>
+          <div class="flex flex-wrap gap-2 text-xs">
+            <button id="os-step-btn" type="button" class="px-3 py-1.5 rounded-lg font-semibold bg-[var(--primary)] text-[var(--primary-foreground)] cursor-pointer">
+              ▶ 读入下一块 K/V
+            </button>
+            <button id="os-all-btn" type="button" class="px-3 py-1.5 rounded-lg border border-[var(--border)] bg-[var(--secondary)] text-[var(--secondary-foreground)] cursor-pointer">
+              一口气算完
+            </button>
+            <button id="os-reset-btn" type="button" class="px-3 py-1.5 rounded-lg border border-[var(--border)] bg-[var(--content)] text-[var(--foreground)] cursor-pointer">
+              重置
+            </button>
+          </div>
+        </div>
+
+        <!-- N×N 爆炸对比条 -->
+        <div class="p-3 rounded-xl bg-[var(--content)] border border-[var(--card-border)] space-y-2">
+          <div class="flex flex-wrap items-center justify-between gap-2 text-xs">
+            <span class="font-bold">如果硬把 16 个头的 N×N 分数表（FP32）写回显存，要占多大？</span>
+            <div class="flex gap-1.5">
+              <button data-nn="2048" class="nn-btn px-2 py-0.5 rounded border font-mono cursor-pointer">N=2048</button>
+              <button data-nn="4096" class="nn-btn px-2 py-0.5 rounded border font-mono cursor-pointer">N=4096</button>
+              <button data-nn="8192" class="nn-btn px-2 py-0.5 rounded border font-mono cursor-pointer">N=8192</button>
+              <button data-nn="16384" class="nn-btn px-2 py-0.5 rounded border font-mono cursor-pointer">N=16384</button>
+            </div>
+          </div>
+          <div class="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs">
+            <div class="p-2.5 rounded-lg tint-err border flex items-center justify-between">
+              <span>❌ 朴素落盘 N×N 表</span>
+              <span id="nn-naive-mem" class="font-mono font-bold text-sm text-[var(--error)]">1,024 MiB (1.0 GiB)</span>
+            </div>
+            <div class="p-2.5 rounded-lg tint-ok border flex items-center justify-between">
+              <span>✅ Online Softmax（不落盘）</span>
+              <span class="font-mono font-bold text-sm text-[var(--success)]">0 B 显存（仅 8 KiB 片上块）</span>
+            </div>
+          </div>
+        </div>
+
+        <!-- 4 块接力步进演示 + 可调第 3 块黑马高分 -->
+        <div class="p-3 rounded-xl bg-[var(--content)] border border-[var(--card-border)] flex flex-wrap items-center justify-between gap-3 text-xs">
+          <span>🐎 <strong>制造黑马事件</strong>：调高「第 3 块」的突然高分，看 Online Softmax 怎么靠后悔药系数 <code>α = exp(m_旧 - m_新)</code> 一秒把前面算好的结果自动缩水对齐！</span>
+          <div class="flex items-center gap-2">
+            <span class="font-mono text-[var(--warning)]">第 3 块得分 = <strong id="os-spike-val">6.0</strong></span>
+            <input id="os-spike-slider" type="range" min="1.0" max="8.0" step="0.5" value="6.0" class="w-28 accent-[var(--primary)] cursor-pointer" />
+          </div>
+        </div>
+
+        <div class="grid grid-cols-1 lg:grid-cols-12 gap-4">
+          <!-- 左：4 个 K/V 小块 -->
+          <div class="lg:col-span-5 space-y-2">
+            <div class="text-xs font-bold text-[var(--muted-foreground)]">分 4 块依次送入芯片片上（SMEM）</div>
+            <div id="os-chunks-list" class="space-y-2"></div>
+          </div>
+
+          <!-- 右：寄存器里仅存的 3 个状态变量 + 实时验证 -->
+          <div class="lg:col-span-7 space-y-3">
+            <div class="grid grid-cols-3 gap-2.5">
+              <div class="p-3 rounded-xl bg-[var(--content)] border border-[var(--card-border)]">
+                <div class="text-xs text-[var(--muted-foreground)]">历史最高分 <code>m</code></div>
+                <div id="os-m-val" class="text-lg font-bold font-mono text-[var(--primary)] mt-0.5">-∞</div>
+              </div>
+              <div class="p-3 rounded-xl bg-[var(--content)] border border-[var(--card-border)]">
+                <div class="text-xs text-[var(--muted-foreground)]">累计分母 <code>l</code></div>
+                <div id="os-l-val" class="text-lg font-bold font-mono text-[var(--warning)] mt-0.5">0.0000</div>
+              </div>
+              <div class="p-3 rounded-xl tint-ok border">
+                <div class="text-xs text-[var(--success)]">当前归一化输出 <code>O / l</code></div>
+                <div id="os-o-val" class="text-lg font-bold font-mono text-[var(--success)] mt-0.5">—</div>
+              </div>
+            </div>
+
+            <div id="os-explain-box" class="p-3.5 rounded-xl bg-[var(--content)] border border-[var(--card-border)] text-xs leading-relaxed space-y-1.5"></div>
+
+            <div class="p-3 rounded-xl tint-pri border text-xs flex flex-wrap items-center justify-between gap-2">
+              <span>🎯 <strong>数学精确性验证</strong>：与“一口气展开整个 N×N 再做标准 Softmax”的真值对比</span>
+              <span id="os-verify-badge" class="font-mono font-bold text-[var(--primary)]">等待 4 块全部读完…</span>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- 3.5B: Split-K 填满 36 个 SM -->
+      <div class="bg-[var(--card)] border border-[var(--border)] rounded-xl p-4 sm:p-5 space-y-4">
+        <div class="flex flex-wrap items-center justify-between gap-3 pb-3 border-b border-[var(--card-border)]">
+          <div>
+            <div class="flex items-center gap-2">
+              <span class="px-2 py-0.5 rounded-full text-xs font-semibold pill-pri">3.5 · Split-K 稀疏解码</span>
+              <h2 class="text-base font-bold">实验 2C：只有 2 个 KV 头，怎么把 5060 Ti 的 36 个车间（SM）全部塞满？</h2>
+            </div>
+            <p class="text-xs text-[var(--muted-foreground)] mt-1">
+              吐字（Decode）时 batch=1、<code>Hkv=2</code>。如果不切分，每个 KV 头派 1 个车队，36 个车间有 <strong>34 个在摸鱼</strong>！切一下开关感受 <strong>Split-K = 18</strong> 的魔力：
+            </p>
+          </div>
+          <div class="flex gap-2 text-xs">
+            <button id="sk-off-btn" type="button" class="px-3 py-1.5 rounded-lg font-semibold border cursor-pointer">不切分（Split-K = 1）</button>
+            <button id="sk-on-btn" type="button" class="px-3 py-1.5 rounded-lg font-semibold border cursor-pointer">开启 Split-K = 18（推荐）</button>
+          </div>
+        </div>
+
+        <div class="grid grid-cols-1 lg:grid-cols-12 gap-4 items-center">
+          <div class="lg:col-span-7 space-y-2">
+            <div class="flex justify-between text-xs">
+              <span class="font-bold">RTX 5060 Ti 36 个 SM 车间开工地图</span>
+              <span id="sk-sm-stat" class="font-mono font-bold text-[var(--success)]">36 / 36 SM 满载（100%）</span>
+            </div>
+            <div id="sk-sm-grid" class="sm-grid-36"></div>
+          </div>
+          <div class="lg:col-span-5 space-y-2.5 text-xs">
+            <div id="sk-detail-box" class="p-3.5 rounded-xl bg-[var(--content)] border border-[var(--card-border)] leading-relaxed space-y-1.5"></div>
+            <div class="p-3 rounded-xl tint-ok border text-[var(--foreground)]">
+              <div class="font-bold text-[var(--success)] mb-1">✅ 本机 5060 Ti 实测（3.5 QSA 全套 0 spill）</div>
+              <div class="font-mono">Sparse Decode：974.1 → <strong>26.69 µs</strong> (36.50×, min 25.95 µs)</div>
+              <div class="font-mono">Dense SplitK=36：<strong>26.21 µs</strong> (min 24.03 µs · FlashInfer 22.06 µs)</div>
+              <div class="font-mono text-[var(--primary)]">Causal Prefill 2K：<strong>855.9 µs (40.15 TF)</strong> 反超 sdpa 890.3 µs!</div>
+              <div class="font-mono text-[var(--primary)]">Causal Prefill 4K：<strong>3337.6 µs (41.18 TF, 84.1% MFU)</strong></div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ================================================================== -->
+    <!-- TAB 3: 40 层总览 & 标杆对照 & 黑话词典                              -->
+    <!-- ================================================================== -->
+    <section id="panel-overview" class="tab-panel space-y-5 hidden">
+
+      <!-- 40 层混合大脑结构图 -->
+      <div class="bg-[var(--card)] border border-[var(--border)] rounded-xl p-4 sm:p-5 space-y-3">
+        <div class="flex flex-wrap items-center justify-between gap-2">
+          <div>
+            <h2 class="text-base font-bold">Qwen4-35B-A3B 全部 40 层混合编排（3:1 黄金配比）</h2>
+            <p class="text-xs text-[var(--muted-foreground)] mt-0.5">
+              每连续 3 层 <strong>GDN（蓝色 · 2 MiB 速记本）</strong> 搭配 1 层 <strong>QSA（琥珀色 · Top-512 稀疏精查）</strong>，循环 10 组构成 40 层！
+            </p>
+          </div>
+          <div class="flex items-center gap-3 text-xs">
+            <span class="inline-flex items-center gap-1.5"><span class="w-3 h-3 rounded-sm layer-gdn inline-block"></span>GDN × 30 层（75%）</span>
+            <span class="inline-flex items-center gap-1.5"><span class="w-3 h-3 rounded-sm layer-qsa inline-block"></span>QSA × 10 层（25%）</span>
+          </div>
+        </div>
+        <div id="layers-40-grid" class="grid grid-cols-8 sm:grid-cols-12 gap-1.5"></div>
+      </div>
+
+      <!-- 真卡实测成绩 & 标杆对照表 -->
+      <div class="bg-[var(--card)] border border-[var(--border)] rounded-xl p-4 sm:p-5 space-y-3">
+        <div class="flex flex-wrap items-center justify-between gap-2">
+          <h2 class="text-base font-bold">第 3 关（3.1–3.5）RTX 5060 Ti 真卡实测成绩单 &amp; 标杆对照</h2>
+          <span class="px-2.5 py-0.5 rounded-full text-xs font-semibold pill-ok">✅ 全员 0 B stack / 0 spill · 零 cuBLAS · FP64 精度全绿 PASS</span>
+        </div>
+        <div class="overflow-x-auto">
+          <table class="data-table">
+            <thead>
+              <tr>
+                <th>关卡模块</th>
+                <th>ptxas 资源 &amp; 核心优化</th>
+                <th>RTX 5060 Ti 冷 L2 CUDA Graph 真卡实测</th>
+                <th>对照标杆 &amp; 验收</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr>
+                <td class="font-bold">3.1 GDN Decode</td>
+                <td><code>gdn_decode_fused</code>：<strong>48 regs · 0 SMEM · 0 spill</strong>；256 CTA <code>float4</code> 预取隐藏延迟 + Warp Shuffle 单核融合</td>
+                <td class="font-mono text-[var(--success)] font-bold">10.24 µs (min 9.09 µs)<br/>412.04 GB/s (107.6% D2D / 92.0% 理论)<br/>vs Naive 34.82 µs → 3.39×</td>
+                <td class="font-mono"><span class="px-2 py-0.5 rounded-full font-semibold pill-ok">PASS</span><br/>反超 Infernix 11.01 µs<br/>Out cos=0.9999986 · S cos=1.0</td>
+              </tr>
+              <tr>
+                <td class="font-bold">3.2 GDN Conv1D (W=4)</td>
+                <td><code>decode_ring</code> <strong>56 regs</strong> / <code>prefill_silu</code> <strong>79 regs</strong>（全员 0 spill）；4 槽环形缓冲 1 写代 3 移 + 融合 SiLU</td>
+                <td class="font-mono text-[var(--success)] font-bold">Decode：4.13 µs (min 3.81 µs)<br/>Prefill 2K：180.22 µs (372.82 GB/s)<br/>Prefill 8K：721.52 µs (372.16 GB/s, 97.2% D2D)</td>
+                <td class="font-mono"><span class="px-2 py-0.5 rounded-full font-semibold pill-ok">PASS</span><br/>11.35 Mtok/s<br/>64+5 环形续算 cos=0.9999986</td>
+              </tr>
+              <tr>
+                <td class="font-bold">3.3 GDN Prefill (Chunk-64 WY)</td>
+                <td><code>wy_prepare</code> <strong>96 regs</strong> / <code>fused_scan_output</code> <strong>240 regs · 0 spill</strong>；<code>sm_120a mma.sync</code> + 寄存器常驻状态</td>
+                <td class="font-mono text-[var(--success)] font-bold">T=2048：3.076 → 0.936 ms (2.188 Mtok/s, 3.29×)<br/>T=8192：14.528 → 3.546 ms (min 3.528 ms, 2.310 Mtok/s, 4.10×)</td>
+                <td class="font-mono"><span class="px-2 py-0.5 rounded-full font-semibold pill-ok">PASS</span><br/>齐平 FLA 3.49 ms (2.35 Mtok/s)<br/>T=135/2K/8K cos≥0.9999985</td>
+              </tr>
+              <tr>
+                <td class="font-bold">3.4 QSA Indexer</td>
+                <td><code>compress</code> <strong>34 regs</strong> / <code>score</code> <strong>48 regs</strong> / <code>top512</code> <strong>39 regs · 1.25 KB SMEM · 0 spill</strong>；单 CTA 4 趟 GPU Radix Select</td>
+                <td class="font-mono text-[var(--success)] font-bold">16K 压缩：14.34 µs (365.71 GB/s, 95.5% D2D)<br/>打分+Top512：8K 12.32 µs · 16K 18.43 µs · 32K 28.69 µs</td>
+                <td class="font-mono"><span class="px-2 py-0.5 rounded-full font-semibold pill-ok">PASS</span><br/>Top-512 512/512 精确升序<br/>对抗平局 PASS · 0 CPU 拷贝</td>
+              </tr>
+              <tr>
+                <td class="font-bold">3.5 QSA Sparse Attention</td>
+                <td><code>partial_rope</code> <strong>19 regs</strong> / <code>decode_splitk</code> <strong>64 regs</strong> / <code>flash_prefill</code> <strong>255 regs · 0 B stack / 0 spill</strong>；0 <code>N×N</code> 落盘</td>
+                <td class="font-mono text-[var(--success)] font-bold">Sparse Decode：974.1 → 26.69 µs (36.50×)<br/>Dense SplitK=36：26.21 µs (min 24.03 µs)<br/>Causal Prefill 2K：855.9 µs (40.15 TF, 82.0% MFU)<br/>Causal Prefill 4K：3337.6 µs (41.18 TF, 84.1% MFU)</td>
+                <td class="font-mono"><span class="px-2 py-0.5 rounded-full font-semibold pill-ok">PASS</span><br/>Prefill 2K 正面反超 sdpa 890.3 µs &amp; FlashInfer 892.8 µs!<br/>RoPE 64/256 后 192 维 EXACT</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+
+      <!-- 零黑话词典打卡 -->
+      <div class="bg-[var(--card)] border border-[var(--border)] rounded-xl p-4 sm:p-5 space-y-3">
+        <div class="flex flex-wrap items-center justify-between gap-2">
+          <div>
+            <h2 class="text-base font-bold">第 3 关黑话翻译成大白话（点卡片打卡）</h2>
+            <p class="text-xs text-[var(--muted-foreground)] mt-0.5">把 8 个高频术语彻底翻译成人话，看懂一个点亮一个！</p>
+          </div>
+          <span id="dict-progress" class="text-xs font-mono font-bold px-2.5 py-1 rounded-full tint-pri border text-[var(--primary)]">已看懂 0 / 8</span>
+        </div>
+        <div id="dict-grid" class="grid grid-cols-1 md:grid-cols-2 gap-3"></div>
+      </div>
+    </section>
+
+    <!-- 页脚导航 -->
+    <footer class="v-pager border-t border-[var(--border)] pt-3">
+      <a class="v-pager-link" href="./23_stage2_gemm_pipeline.html">← 上一节：23 · 第 2 关算力墙 Tensor Core GEMM</a>
+      <a class="v-pager-link" href="./index.html">📚 全部 26 个互动图解</a>
+      <a class="v-pager-link" href="./25_stage4_fusion_pdl_visual.html">下一节：25 · 第 4 关算子融合与 Blackwell PDL →</a>
+    </footer>
+  </div>
+
+  <script>
+    (function () {
+      'use strict';
+
+      // ==================== 1. Tab 切换 ====================
+      var tabBtns = Array.prototype.slice.call(document.querySelectorAll('.tab-btn'));
+      var panels = {
+        gdn: document.getElementById('panel-gdn'),
+        qsa: document.getElementById('panel-qsa'),
+        overview: document.getElementById('panel-overview')
+      };
+
+      function switchTab(name) {
+        Object.keys(panels).forEach(function (key) {
+          if (panels[key]) panels[key].classList.toggle('hidden', key !== name);
+        });
+        tabBtns.forEach(function (btn) {
+          var active = btn.getAttribute('data-tab') === name;
+          btn.style.borderBottomColor = active ? 'var(--primary)' : 'transparent';
+          btn.style.color = active ? 'var(--primary)' : 'var(--muted-foreground)';
+          btn.style.background = active ? 'color-mix(in srgb, var(--primary) 12%, transparent)' : 'transparent';
+        });
+      }
+
+      tabBtns.forEach(function (btn) {
+        btn.addEventListener('click', function () {
+          switchTab(btn.getAttribute('data-tab'));
+        });
+      });
+      switchTab('gdn');
+
+      // ==================== 2. 实验 1A: KV Cache 爆炸 vs GDN 固定 2 MiB ====================
+      var SEQ_LEVELS = [1024, 4096, 16384, 32768, 65536, 131072];
+      var SEQ_LABELS = ['1,024 词（1K）', '4,096 词（4K）', '16,384 词（16K）', '32,768 词（32K）', '65,536 词（64K）', '131,072 词（128K）'];
+      var kvSlider = document.getElementById('kv-seq-slider');
+
+      function fmtMemMiB(mib) {
+        if (mib >= 1024) return (mib / 1024).toFixed(2) + ' GiB';
+        return mib.toFixed(mib < 100 ? 1 : 0) + ' MiB';
+      }
+
+      function renderKVCompare() {
+        var idx = parseInt(kvSlider.value, 10) || 0;
+        var seq = SEQ_LEVELS[idx];
+        document.getElementById('kv-seq-label').textContent = SEQ_LABELS[idx];
+
+        // 传统 30 层 (Hkv=8, D=128, BF16, K+V): 每词每层 = 8*128*2*2 = 4096 B = 4 KiB
+        var tradMiB = (seq * 4 * 30) / 1024;
+        // 极致 GQA 8:1 30 层 (Hkv=2, D=256, BF16, K+V): 每词每层 = 2*256*2*2 = 2048 B = 2 KiB
+        var gqaMiB = (seq * 2 * 30) / 1024;
+        // GDN 30 层固定状态: 30 * (32 * 128 * 128 * 4 B) = 30 * 2 MiB = 60 MiB
+        var gdnMiB = 60.0;
+
+        var maxRefMiB = 15360; // 15 GiB 刻度上限
+        document.getElementById('kv-trad-val').textContent = fmtMemMiB(tradMiB);
+        document.getElementById('kv-gqa-val').textContent = fmtMemMiB(gqaMiB);
+        document.getElementById('kv-gdn-val').textContent = '60.0 MiB（恒定！）';
+
+        document.getElementById('kv-trad-bar').style.width = Math.max(2, Math.min(100, (tradMiB / maxRefMiB) * 100)) + '%';
+        document.getElementById('kv-gqa-bar').style.width = Math.max(2, Math.min(100, (gqaMiB / maxRefMiB) * 100)) + '%';
+        document.getElementById('kv-gdn-bar').style.width = Math.max(1.5, (gdnMiB / maxRefMiB) * 100) + '%';
+
+        var ratio = (tradMiB / gdnMiB);
+        document.getElementById('kv-gdn-ratio').innerHTML =
+          '比传统 KV 省 <strong>' + ratio.toFixed(ratio >= 10 ? 0 : 1) + '×</strong>！无论聊到 1K 还是 128K，单层永远只读/写 2.0 MiB 状态。';
+
+        var tradNote = '每聊 1 个词就永久多占一份显存，128K 时 30 层直接吃掉 15.0 GiB！';
+        if (tradMiB >= 14000) {
+          tradNote = '⚠️ 警报：已经逼近 RTX 5060 Ti 的 16 GB 整卡显存极限（还没算模型权重）！';
+        }
+        document.getElementById('kv-trad-note').textContent = tradNote;
+      }
+
+      kvSlider.addEventListener('input', renderKVCompare);
+      renderKVCompare();
+
+      // ==================== 3. 实验 1B: Delta Rule 小记事本模拟器 ====================
+      var TOKENS_DEMO = [
+        { name: '词 #1：「主角叫林风」', hint: '钥匙指向第 1 行（人物槽）', k: [0.92, 0.25, 0.20, 0.22], v: [1.0, 0.2, -0.1, 0.4], q: [0.95, 0.20, 0.15, 0.18] },
+        { name: '词 #2：「地点在霓虹港」', hint: '钥匙指向第 2 行（地点槽）', k: [0.15, 0.94, 0.20, 0.22], v: [-0.2, 1.1, 0.5, 0.1], q: [0.20, 0.92, 0.25, 0.22] },
+        { name: '词 #3：「反转！他其实是反派」', hint: '再次命中第 1 行，改写人物属性！', k: [0.94, 0.18, 0.22, 0.19], v: [-0.9, 0.3, 0.8, -0.5], q: [0.95, 0.15, 0.20, 0.18] },
+        { name: '词 #4：「关键线索：42 号密室」', hint: '钥匙指向第 3 行（线索槽）', k: [0.18, 0.20, 0.93, 0.25], v: [0.3, -0.4, 1.2, 0.7], q: [0.15, 0.20, 0.94, 0.24] },
+        { name: '词 #5：「最终任务：修好飞船」', hint: '钥匙指向第 4 行（目标槽）', k: [0.20, 0.18, 0.22, 0.93], v: [0.4, 0.6, -0.3, 1.1], q: [0.18, 0.18, 0.20, 0.94] }
+      ];
+
+      function l2norm(vec) {
+        var s = 0;
+        for (var i = 0; i < vec.length; i++) s += vec[i] * vec[i];
+        var inv = 1 / Math.sqrt(s + 1e-8);
+        return vec.map(function (x) { return x * inv; });
+      }
+
+      var gdnState = [
+        [0, 0, 0, 0],
+        [0, 0, 0, 0],
+        [0, 0, 0, 0],
+        [0, 0, 0, 0]
+      ];
+      var gdnStep = 0;
+      var gdnLastLog = [
+        '点击上方 <strong>▶ 喂进 1 个新词</strong>，观察 4×4 记忆本如何执行 <code>S\' = exp(g)·S</code> → <code>误差 = v - S\'^T k</code> → <code>S = S\' + β·k⊗误差</code>。'
+      ];
+      var gdnChangedCells = {};
+
+      var decaySlider = document.getElementById('gdn-decay-slider');
+      var betaSlider = document.getElementById('gdn-beta-slider');
+
+      function renderGDNState() {
+        var decay = parseFloat(decaySlider.value);
+        var beta = parseFloat(betaSlider.value);
+        document.getElementById('gdn-decay-val').textContent = decay.toFixed(2);
+        document.getElementById('gdn-beta-val').textContent = beta.toFixed(2);
+
+        var nextTok = TOKENS_DEMO[gdnStep % TOKENS_DEMO.length];
+        document.getElementById('gdn-next-token').textContent = nextTok.name + '（' + nextTok.hint + '）';
+        document.getElementById('gdn-step-counter').textContent = '已喂入步数：t = ' + gdnStep;
+
+        var grid = document.getElementById('gdn-state-grid');
+        grid.innerHTML = '';
+        var rowNames = ['人物槽', '地点槽', '线索槽', '目标槽'];
+        for (var r = 0; r < 4; r++) {
+          for (var c = 0; c < 4; c++) {
+            var val = gdnState[r][c];
+            var mag = Math.min(1, Math.abs(val) / 1.2);
+            var bg;
+            if (Math.abs(val) < 0.03) {
+              bg = 'var(--background)';
+            } else if (val > 0) {
+              bg = 'color-mix(in srgb, var(--primary) ' + Math.round(12 + mag * 55) + '%, var(--background))';
+            } else {
+              bg = 'color-mix(in srgb, var(--warning) ' + Math.round(12 + mag * 55) + '%, var(--background))';
+            }
+            var cell = document.createElement('div');
+            cell.className = 'cell-box p-2 text-center' + (gdnChangedCells[r + ',' + c] ? ' pulse' : '');
+            cell.style.background = bg;
+            cell.innerHTML =
+              '<div class="text-xs text-[var(--muted-foreground)]" style="font-size:10px">' + rowNames[r] + '·v' + c + '</div>' +
+              '<div class="font-mono font-bold text-xs mt-0.5">' + (val >= 0 ? '+' : '') + val.toFixed(2) + '</div>';
+            grid.appendChild(cell);
+          }
+        }
+
+        var logBox = document.getElementById('gdn-step-log');
+        logBox.innerHTML = gdnLastLog.map(function (line) {
+          return '<div class="p-1.5 rounded-md bg-[var(--background)] border border-[var(--card-border)]">' + line + '</div>';
+        }).join('');
+      }
+
+      function feedOneToken() {
+        var decay = parseFloat(decaySlider.value);
+        var beta = parseFloat(betaSlider.value);
+        var tok = TOKENS_DEMO[gdnStep % TOKENS_DEMO.length];
+        var k = l2norm(tok.k);
+        var q = l2norm(tok.q);
+        var v = tok.v;
+
+        // Step 1: S' = decay * S
+        var sPrime = [];
+        for (var r = 0; r < 4; r++) {
+          sPrime[r] = [];
+          for (var c = 0; c < 4; c++) sPrime[r][c] = gdnState[r][c] * decay;
+        }
+        // Step 2: recalled = S'^T * k
+        var recalled = [0, 0, 0, 0];
+        for (var c2 = 0; c2 < 4; c2++) {
+          var acc = 0;
+          for (var r2 = 0; r2 < 4; r2++) acc += sPrime[r2][c2] * k[r2];
+          recalled[c2] = acc;
+        }
+        // Step 3: err = v - recalled, S_new = S' + beta * k outer err
+        var err = [];
+        gdnChangedCells = {};
+        for (var c3 = 0; c3 < 4; c3++) err[c3] = v[c3] - recalled[c3];
+        for (var r3 = 0; r3 < 4; r3++) {
+          for (var c4 = 0; c4 < 4; c4++) {
+            var delta = beta * k[r3] * err[c4];
+            gdnState[r3][c4] = sPrime[r3][c4] + delta;
+            if (Math.abs(delta) > 0.12) gdnChangedCells[r3 + ',' + c4] = true;
+          }
+        }
+        // Step 4: out = S_new^T * q
+        var out = [0, 0, 0, 0];
+        for (var c5 = 0; c5 < 4; c5++) {
+          var oa = 0;
+          for (var r5 = 0; r5 < 4; r5++) oa += gdnState[r5][c5] * q[r5];
+          out[c5] = oa;
+        }
+
+        gdnStep++;
+        function fmtVec(arr) {
+          return '[' + arr.map(function (x) { return (x >= 0 ? '+' : '') + x.toFixed(2); }).join(', ') + ']';
+        }
+        gdnLastLog = [
+          '<strong>① 先打折遗忘</strong>：所有旧记忆乘以 <code>exp(g) = ' + decay.toFixed(2) + '</code>',
+          '<strong>② 查旧回忆 &amp; 算差错</strong>：旧回忆 <code>' + fmtVec(recalled) + '</code>，目标新值 <code>' + fmtVec(v) + '</code> → 差错 <code>Δ = ' + fmtVec(err) + '</code>',
+          '<strong>③ 改错入本</strong>：按 <code>β = ' + beta.toFixed(2) + '</code> 把差错写入对应记忆槽（高亮闪烁格）',
+          '<strong>④ 立即读出答案</strong>：<code>o_t = S_新^T q = ' + fmtVec(out) + '</code>（单核结束，0 落盘）'
+        ];
+        renderGDNState();
+      }
+
+      document.getElementById('gdn-feed-btn').addEventListener('click', feedOneToken);
+      document.getElementById('gdn-burst-btn').addEventListener('click', function () {
+        for (var i = 0; i < 4; i++) feedOneToken();
+      });
+      document.getElementById('gdn-reset-btn').addEventListener('click', function () {
+        gdnState = [[0, 0, 0, 0], [0, 0, 0, 0], [0, 0, 0, 0], [0, 0, 0, 0]];
+        gdnStep = 0;
+        gdnChangedCells = {};
+        gdnLastLog = ['记忆本已清空。调好 <code>exp(g)</code> 和 <code>β</code> 后点“喂进 1 个新词”试试！'];
+        renderGDNState();
+      });
+      decaySlider.addEventListener('input', renderGDNState);
+      betaSlider.addEventListener('input', renderGDNState);
+      renderGDNState();
+
+      // ==================== 4. 实验 1C: W=4 环形短卷积窗口 ====================
+      var convStep = 0;
+      var shiftBuf = ['空', '空', '空', '空'];
+      var ringBuf = ['空', '空', '空', '空'];
+      var ringPos = 0; // 下一次要覆盖的槽位
+      var shiftWrites = 0;
+      var ringWrites = 0;
+      var convTimer = null;
+
+      function renderConv(justUpdated) {
+        var shiftEl = document.getElementById('conv-shift-slots');
+        var ringEl = document.getElementById('conv-ring-slots');
+        shiftEl.innerHTML = '';
+        ringEl.innerHTML = '';
+
+        for (var i = 0; i < 4; i++) {
+          var sDiv = document.createElement('div');
+          var sCls = 'ring-slot';
+          if (justUpdated) sCls += (i === 3 ? ' active-write' : ' shift-move');
+          sDiv.className = sCls;
+          sDiv.innerHTML =
+            '<div class="text-xs text-[var(--muted-foreground)] font-mono">槽 [' + i + ']</div>' +
+            '<div class="text-sm font-bold mt-1">' + shiftBuf[i] + '</div>' +
+            '<div class="text-xs mt-1" style="font-size:10px">' + (justUpdated ? (i === 3 ? '写入新词' : '搬家挪位!') : '等待') + '</div>';
+          shiftEl.appendChild(sDiv);
+
+          var lastWrittenSlot = (ringPos + 3) & 3;
+          var rDiv = document.createElement('div');
+          var rCls = 'ring-slot';
+          if (justUpdated && i === lastWrittenSlot) rCls += ' active-write';
+          rDiv.className = rCls;
+          var tag = (justUpdated && i === lastWrittenSlot)
+            ? '✓ 仅写这 1 格!'
+            : (i === ringPos ? '← 下次覆盖' : '原地不动');
+          rDiv.innerHTML =
+            '<div class="text-xs text-[var(--muted-foreground)] font-mono">槽 [' + i + ']</div>' +
+            '<div class="text-sm font-bold mt-1">' + ringBuf[i] + '</div>' +
+            '<div class="text-xs mt-1 ' + ((justUpdated && i === lastWrittenSlot) ? 'text-[var(--success)] font-bold' : 'text-[var(--muted-foreground)]') + '" style="font-size:10px">' + tag + '</div>';
+          ringEl.appendChild(rDiv);
+        }
+
+        document.getElementById('conv-shift-writes').textContent = '累计显存写入：' + shiftWrites + ' 格';
+        document.getElementById('conv-ring-writes').textContent = '累计显存写入：' + ringWrites + ' 格（省 ' + (shiftWrites > 0 ? Math.round((1 - ringWrites / shiftWrites) * 100) : 75) + '%）';
+      }
+
+      function stepConv() {
+        convStep++;
+        var tok = '词#' + convStep;
+        // 移位法：3 格挪动 + 1 格新写 = 4 格写
+        shiftBuf[0] = shiftBuf[1];
+        shiftBuf[1] = shiftBuf[2];
+        shiftBuf[2] = shiftBuf[3];
+        shiftBuf[3] = tok;
+        shiftWrites += 4;
+
+        // 环形法：仅写 1 格
+        ringBuf[ringPos] = tok;
+        ringPos = (ringPos + 1) & 3;
+        ringWrites += 1;
+
+        renderConv(true);
+      }
+
+      function stopConvAuto() {
+        if (convTimer) {
+          clearInterval(convTimer);
+          convTimer = null;
+          document.getElementById('conv-auto-btn').textContent = '自动连播';
+        }
+      }
+
+      document.getElementById('conv-step-btn').addEventListener('click', stepConv);
+      document.getElementById('conv-auto-btn').addEventListener('click', function () {
+        if (convTimer) {
+          stopConvAuto();
+        } else {
+          stepConv();
+          convTimer = setInterval(stepConv, 700);
+          document.getElementById('conv-auto-btn').textContent = '暂停连播';
+        }
+      });
+      document.getElementById('conv-reset-btn').addEventListener('click', function () {
+        stopConvAuto();
+        convStep = 0;
+        shiftBuf = ['空', '空', '空', '空'];
+        ringBuf = ['空', '空', '空', '空'];
+        ringPos = 0;
+        shiftWrites = 0;
+        ringWrites = 0;
+        renderConv(false);
+      });
+      renderConv(false);
+
+      // ==================== 5. 实验 1D: Chunk-64 WY 并行时间轴 ====================
+      var wyAnim = null;
+      var wyTick = 0;
+
+      function renderWY(serialPct, chunkPct) {
+        var sTok = Math.round((serialPct / 100) * 8192);
+        var cBlk = Math.round((chunkPct / 100) * 128);
+        document.getElementById('wy-serial-bar').style.width = serialPct.toFixed(1) + '%';
+        document.getElementById('wy-chunk-bar').style.width = chunkPct.toFixed(1) + '%';
+        document.getElementById('wy-serial-pct').textContent = sTok + ' / 8192 词' + (serialPct >= 100 ? '（完成）' : '');
+        document.getElementById('wy-chunk-pct').textContent = cBlk + ' / 128 块' + (chunkPct >= 100 ? '（早已完工！）' : '（每块 64 词）');
+      }
+
+      document.getElementById('wy-play-btn').addEventListener('click', function () {
+        if (wyAnim) clearInterval(wyAnim);
+        wyTick = 0;
+        renderWY(0, 0);
+        // 参考比例：Chunk-64 (1.56~3.49 ms) 比串行 (36.02 ms) 快 ~15x，用清晰可观察的速度播放
+        wyAnim = setInterval(function () {
+          wyTick++;
+          var chunkPct = Math.min(100, wyTick * 12.5); // 8 拍完工
+          var serialPct = Math.min(100, wyTick * 1.6);  // ~63 拍完工
+          renderWY(serialPct, chunkPct);
+          if (serialPct >= 100) {
+            clearInterval(wyAnim);
+            wyAnim = null;
+          }
+        }, 75);
+      });
+
+      document.getElementById('wy-reset-btn').addEventListener('click', function () {
+        if (wyAnim) {
+          clearInterval(wyAnim);
+          wyAnim = null;
+        }
+        wyTick = 0;
+        renderWY(0, 0);
+      });
+      renderWY(0, 0);
+
+      // ==================== 6. 实验 2A: QSA Indexer 压缩目录 + Top-512 ====================
+      var QSA_PRESETS = [
+        {
+          name: '查人物设定',
+          base: [9.4, 8.8, 2.1, 1.4, 3.0, 7.6, 1.8, 2.3, 0.9, 1.5, 8.5, 2.0, 1.1, 0.8, 7.9, 2.4, 1.3, 1.9, 8.1, 2.2, 0.7, 1.6, 3.4, 7.2, 1.1, 0.9, 2.8, 8.9, 1.7, 2.5, 6.9, 8.4]
+        },
+        {
+          name: '查报错行号',
+          base: [1.2, 1.8, 2.1, 0.9, 1.4, 2.0, 8.7, 9.5, 8.2, 2.3, 1.1, 0.8, 1.9, 3.2, 1.5, 2.1, 7.8, 9.1, 8.6, 2.5, 1.2, 0.9, 1.4, 2.0, 8.3, 7.5, 1.6, 1.3, 2.1, 8.9, 3.1, 2.4]
+        },
+        {
+          name: '查开头契约',
+          base: [9.8, 9.2, 8.7, 8.4, 7.9, 7.5, 3.1, 2.0, 1.4, 1.2, 0.9, 1.5, 1.8, 1.1, 0.7, 1.3, 1.6, 0.8, 1.2, 1.4, 0.9, 1.7, 2.1, 1.5, 1.0, 1.3, 1.8, 2.2, 7.6, 8.1, 2.4, 1.9]
+        }
+      ];
+
+      var qsaQueryIdx = 0;
+      var qsaRealLen = 32768;
+      var qsaBoosts = new Array(32).fill(0);
+
+      function renderQSAScale() {
+        var totalGroups = qsaRealLen / 4;
+        var keptGroups = Math.min(512, totalGroups);
+        var keptTokens = keptGroups * 4;
+        var savedPct = ((1 - keptTokens / qsaRealLen) * 100).toFixed(1);
+        document.getElementById('qsa-scale-summary').textContent =
+          qsaRealLen.toLocaleString() + ' 词 → 压成 ' + totalGroups.toLocaleString() + ' 组 → GPU 挑 Top-' + keptGroups + ' 组（固定 ' + keptTokens + ' 词，砍掉 ' + savedPct + '% 无关历史！）';
+
+        Array.prototype.slice.call(document.querySelectorAll('.qsa-len-btn')).forEach(function (b) {
+          var active = parseInt(b.getAttribute('data-qsa-len'), 10) === qsaRealLen;
+          b.className = 'qsa-len-btn px-2.5 py-1 rounded-md border cursor-pointer font-mono ' + (active ? 'tint-pri text-[var(--primary)] font-bold' : 'border-[var(--border)] bg-[var(--background)] text-[var(--muted-foreground)]');
+        });
+      }
+
+      function renderQSAGroups() {
+        Array.prototype.slice.call(document.querySelectorAll('.qsa-q-btn')).forEach(function (b) {
+          var active = parseInt(b.getAttribute('data-qsa-query'), 10) === qsaQueryIdx;
+          b.className = 'qsa-q-btn px-2.5 py-1.5 rounded-lg font-semibold border cursor-pointer ' + (active ? 'tint-pri text-[var(--primary)]' : 'border-[var(--border)] bg-[var(--content)] text-[var(--muted-foreground)]');
+        });
+
+        var scores = QSA_PRESETS[qsaQueryIdx].base.map(function (s, idx) {
+          return { idx: idx, score: s + qsaBoosts[idx] };
+        });
+
+        // 确定性 Top-8（模拟 GPU Radix Select：同分时更小 idx 优先）
+        var sorted = scores.slice().sort(function (a, b) {
+          if (Math.abs(b.score - a.score) > 1e-6) return b.score - a.score;
+          return a.idx - b.idx;
+        });
+        var pickedSet = {};
+        for (var i = 0; i < 8; i++) pickedSet[sorted[i].idx] = true;
+
+        var pickedIds = [];
+        var grid = document.getElementById('qsa-group-grid');
+        grid.innerHTML = '';
+
+        scores.forEach(function (item) {
+          var isPicked = !!pickedSet[item.idx];
+          if (isPicked) pickedIds.push('G' + item.idx);
+          var tile = document.createElement('div');
+          tile.className = 'group-tile ' + (isPicked ? 'picked' : 'dropped');
+          tile.title = '点击给第 G' + item.idx + ' 组手动加分/重置';
+          tile.innerHTML =
+            '<div class="text-xs font-mono text-[var(--muted-foreground)]" style="font-size:10px">G' + item.idx + '</div>' +
+            '<div class="text-xs font-mono font-bold mt-0.5 ' + (isPicked ? 'text-[var(--success)]' : '') + '">' + item.score.toFixed(1) + '</div>' +
+            '<div style="font-size:10px" class="mt-0.5 ' + (isPicked ? 'text-[var(--success)] font-bold' : 'text-[var(--muted-foreground)]') + '">' + (isPicked ? '✓ 选中' : '跳过') + '</div>';
+          tile.addEventListener('click', function () {
+            qsaBoosts[item.idx] = qsaBoosts[item.idx] > 0 ? 0 : 4.5;
+            renderQSAGroups();
+          });
+          grid.appendChild(tile);
+        });
+
+        document.getElementById('qsa-picked-badge').textContent = '升序选中：[' + pickedIds.join(', ') + ']';
+      }
+
+      Array.prototype.slice.call(document.querySelectorAll('.qsa-q-btn')).forEach(function (b) {
+        b.addEventListener('click', function () {
+          qsaQueryIdx = parseInt(b.getAttribute('data-qsa-query'), 10);
+          qsaBoosts = new Array(32).fill(0);
+          renderQSAGroups();
+        });
+      });
+
+      Array.prototype.slice.call(document.querySelectorAll('.qsa-len-btn')).forEach(function (b) {
+        b.addEventListener('click', function () {
+          qsaRealLen = parseInt(b.getAttribute('data-qsa-len'), 10);
+          renderQSAScale();
+        });
+      });
+
+      renderQSAScale();
+      renderQSAGroups();
+
+      // ==================== 7. 实验 2B: Online Softmax 步进器 ====================
+      var nnSelected = 4096;
+      function renderNNMem() {
+        var bytes = 16 * nnSelected * nnSelected * 4; // Hq=16, FP32
+        var mib = bytes / (1024 * 1024);
+        var txt = mib >= 1024 ? (mib / 1024).toFixed(1) + ' GiB（' + Math.round(mib).toLocaleString() + ' MiB）' : Math.round(mib) + ' MiB';
+        document.getElementById('nn-naive-mem').textContent = txt;
+        Array.prototype.slice.call(document.querySelectorAll('.nn-btn')).forEach(function (b) {
+          var active = parseInt(b.getAttribute('data-nn'), 10) === nnSelected;
+          b.className = 'nn-btn px-2 py-0.5 rounded border font-mono cursor-pointer ' + (active ? 'tint-err text-[var(--error)] font-bold' : 'border-[var(--border)] bg-[var(--background)] text-[var(--muted-foreground)]');
+        });
+      }
+      Array.prototype.slice.call(document.querySelectorAll('.nn-btn')).forEach(function (b) {
+        b.addEventListener('click', function () {
+          nnSelected = parseInt(b.getAttribute('data-nn'), 10);
+          renderNNMem();
+        });
+      });
+      renderNNMem();
+
+      var osStep = 0; // 0..4
+      var osSpikeSlider = document.getElementById('os-spike-slider');
+
+      function getOSChunks() {
+        var spike = parseFloat(osSpikeSlider.value);
+        return [
+          { title: '第 1 块（词 0–31）', score: 2.0, val: 10.0 },
+          { title: '第 2 块（词 32–63）', score: 3.0, val: 40.0 },
+          { title: '第 3 块（黑马高分！）', score: spike, val: 100.0 },
+          { title: '第 4 块（词 96–127）', score: 2.5, val: 20.0 }
+        ];
+      }
+
+      function computeFullSoftmax(chunks) {
+        var m = -Infinity;
+        chunks.forEach(function (c) { if (c.score > m) m = c.score; });
+        var l = 0;
+        var o = 0;
+        chunks.forEach(function (c) {
+          var w = Math.exp(c.score - m);
+          l += w;
+          o += w * c.val;
+        });
+        return o / l;
+      }
+
+      function renderOnlineSoftmax() {
+        var chunks = getOSChunks();
+        document.getElementById('os-spike-val').textContent = parseFloat(osSpikeSlider.value).toFixed(1);
+
+        var m = -Infinity;
+        var l = 0;
+        var oNum = 0;
+        var lastExplain = '点击 <strong>▶ 读入下一块 K/V</strong>，观察芯片如何在不存完整分数表的情况下实时修正 Softmax！';
+
+        for (var i = 0; i < osStep; i++) {
+          var ch = chunks[i];
+          var mOld = m;
+          var mNew = Math.max(mOld, ch.score);
+          var alpha = (i === 0) ? 0 : Math.exp(mOld - mNew);
+          var pNew = Math.exp(ch.score - mNew);
+          l = l * alpha + pNew;
+          oNum = oNum * alpha + pNew * ch.val;
+          m = mNew;
+
+          if (i === osStep - 1) {
+            if (i === 0) {
+              lastExplain =
+                '<div class="font-bold text-[var(--primary)]">刚读完：' + ch.title + '（得分 ' + ch.score.toFixed(1) + '，内容值 ' + ch.val.toFixed(0) + '）</div>' +
+                '<div>第 1 块直接初始化：<code>m = ' + m.toFixed(2) + '</code>，<code>l = exp(0) = 1.0000</code>，<code>O/l = ' + (oNum / l).toFixed(2) + '</code>。</div>';
+            } else if (mNew > mOld) {
+              lastExplain =
+                '<div class="font-bold text-[var(--warning)]">⚡ 发现新高分！' + ch.title + ' 得分 ' + ch.score.toFixed(1) + ' &gt; 旧最高分 ' + mOld.toFixed(2) + '</div>' +
+                '<div>立刻服用“后悔药”缩放系数 <code>α = exp(' + mOld.toFixed(2) + ' - ' + mNew.toFixed(2) + ') = ' + alpha.toFixed(4) + '</code>！把旧分母 <code>l</code> 和旧输出 <code>O</code> 原地乘以 <code>' + alpha.toFixed(4) + '</code> 缩水，再叠加上本块贡献 <code>p = 1.0000</code>！</div>';
+            } else {
+              lastExplain =
+                '<div class="font-bold text-[var(--success)]">平滑累加：' + ch.title + ' 得分 ' + ch.score.toFixed(1) + ' ≤ 当前最高分 ' + mOld.toFixed(2) + '</div>' +
+                '<div>无需缩放旧记录（<code>α = 1.0000</code>），本块直接按权重 <code>exp(' + ch.score.toFixed(1) + ' - ' + mNew.toFixed(2) + ') = ' + pNew.toFixed(4) + '</code> 并入 <code>l</code> 和 <code>O</code>！</div>';
+            }
+          }
+        }
+
+        // 渲染 4 块列表
+        var listEl = document.getElementById('os-chunks-list');
+        listEl.innerHTML = '';
+        chunks.forEach(function (ch, idx) {
+          var done = idx < osStep;
+          var cur = idx === osStep - 1;
+          var cls = 'p-2.5 rounded-xl border flex items-center justify-between text-xs tile-anim ';
+          if (cur) cls += 'tint-pri';
+          else if (done) cls += 'tint-ok';
+          else cls += 'bg-[var(--content)] border-[var(--card-border)] opacity-65';
+
+          var div = document.createElement('div');
+          div.className = cls;
+          div.innerHTML =
+            '<div><div class="font-bold">' + ch.title + '</div><div class="text-[var(--muted-foreground)] font-mono">内容值 V = ' + ch.val.toFixed(0) + '</div></div>' +
+            '<div class="text-right"><div class="font-mono font-bold">得分 ' + ch.score.toFixed(1) + '</div><div style="font-size:10px">' + (cur ? '← 刚算完' : (done ? '✓ 已融合' : '排队中')) + '</div></div>';
+          listEl.appendChild(div);
+        });
+
+        document.getElementById('os-m-val').textContent = osStep === 0 ? '-∞' : m.toFixed(2);
+        document.getElementById('os-l-val').textContent = l.toFixed(4);
+        document.getElementById('os-o-val').textContent = osStep === 0 ? '—' : (oNum / l).toFixed(4);
+        document.getElementById('os-explain-box').innerHTML = lastExplain;
+
+        var exact = computeFullSoftmax(chunks);
+        var verifyEl = document.getElementById('os-verify-badge');
+        if (osStep === 4) {
+          var diff = Math.abs((oNum / l) - exact);
+          verifyEl.textContent = '✓ 100% 一致！Online = ' + (oNum / l).toFixed(4) + ' vs 全表真值 = ' + exact.toFixed(4) + '（误差 ' + diff.toExponential(1) + '）';
+        } else {
+          verifyEl.textContent = '全表真值参考 = ' + exact.toFixed(4) + '（还差 ' + (4 - osStep) + ' 块）';
+        }
+      }
+
+      document.getElementById('os-step-btn').addEventListener('click', function () {
+        if (osStep < 4) osStep++;
+        renderOnlineSoftmax();
+      });
+      document.getElementById('os-all-btn').addEventListener('click', function () {
+        osStep = 4;
+        renderOnlineSoftmax();
+      });
+      document.getElementById('os-reset-btn').addEventListener('click', function () {
+        osStep = 0;
+        renderOnlineSoftmax();
+      });
+      osSpikeSlider.addEventListener('input', renderOnlineSoftmax);
+      renderOnlineSoftmax();
+
+      // ==================== 8. 实验 2C: Split-K 36 SM 车间地图 ====================
+      var splitKOn = true;
+
+      function renderSplitK() {
+        var offBtn = document.getElementById('sk-off-btn');
+        var onBtn = document.getElementById('sk-on-btn');
+        offBtn.className = 'px-3 py-1.5 rounded-lg font-semibold border cursor-pointer ' + (!splitKOn ? 'tint-err text-[var(--error)]' : 'border-[var(--border)] bg-[var(--content)] text-[var(--muted-foreground)]');
+        onBtn.className = 'px-3 py-1.5 rounded-lg font-semibold border cursor-pointer ' + (splitKOn ? 'tint-ok text-[var(--success)]' : 'border-[var(--border)] bg-[var(--content)] text-[var(--muted-foreground)]');
+
+        var activeSMs = splitKOn ? 36 : 2;
+        document.getElementById('sk-sm-stat').textContent = splitKOn ? '36 / 36 SM 满载（100% 车间开工）' : '2 / 36 SM 干活（34 个车间摸鱼！）';
+        document.getElementById('sk-sm-stat').className = 'font-mono font-bold ' + (splitKOn ? 'text-[var(--success)]' : 'text-[var(--error)]');
+
+        var grid = document.getElementById('sk-sm-grid');
+        grid.innerHTML = '';
+        for (var i = 0; i < 36; i++) {
+          var busy = i < activeSMs;
+          var dot = document.createElement('div');
+          dot.className = 'sm-dot ' + (busy ? 'busy' : 'idle');
+          var label = busy ? ('KV' + (i % 2) + (splitKOn ? '·S' + Math.floor(i / 2) : '')) : '摸鱼';
+          dot.innerHTML = '<div>SM' + i + '</div><div style="font-size:9px;font-weight:500">' + label + '</div>';
+          grid.appendChild(dot);
+        }
+
+        var detail = document.getElementById('sk-detail-box');
+        if (splitKOn) {
+          detail.innerHTML =
+            '<div class="font-bold text-[var(--success)]">✅ 开启 Split-K = 18（2 个 KV 头 × 18 份 = 36 个 CTA）</div>' +
+            '<div>每个车队只负责 2048 词里的约 114 个词，并用 <code>cp.async</code> 双缓冲提前把下一小块拉进 SMEM（8 个 Q 头共享 1 份 KV 零重复读），算完后 Stage-2 轻量合并 18 份局部 <code>(m, l, O)</code>，显存带宽瞬间拉满！</div>';
+        } else {
+          detail.innerHTML =
+            '<div class="font-bold text-[var(--error)]">❌ 不切分（只有 2 个 CTA）</div>' +
+            '<div>虽然 Qwen4 的 GQA 8:1 省了 8 倍显存，但因为 KV 头只有 2 个，如果不沿序列维度切开，94.4% 的显卡车间都在闲逛，完全跑不出 383 GB/s 显存带宽！</div>';
+        }
+      }
+
+      document.getElementById('sk-off-btn').addEventListener('click', function () { splitKOn = false; renderSplitK(); });
+      document.getElementById('sk-on-btn').addEventListener('click', function () { splitKOn = true; renderSplitK(); });
+      renderSplitK();
+
+      // ==================== 9. Tab 3: 40 层图 & 词典打卡 ====================
+      var layersGrid = document.getElementById('layers-40-grid');
+      for (var lv = 0; lv < 40; lv++) {
+        var isQSA = ((lv + 1) % 4 === 0);
+        var chip = document.createElement('div');
+        chip.className = 'layer-chip ' + (isQSA ? 'layer-qsa' : 'layer-gdn');
+        chip.title = '第 ' + lv + ' 层：' + (isQSA ? 'QSA 稀疏注意力（精准翻书）' : 'GDN 线性记忆（2 MiB 速记本）');
+        chip.textContent = 'L' + lv + (isQSA ? ' QSA' : ' GDN');
+        layersGrid.appendChild(chip);
+      }
+
+      var DICT_TERMS = [
+        { term: 'GDN 固定状态（2 MiB/层）', alias: '永远不长胖的速记小本', desc: '不像传统 KV Cache 随聊天长度无限膨胀，GDN 每层永远维护 32×128×128 个 FP32 数字（恰好 2.0 MiB），30 层总共恒定 60 MiB。' },
+        { term: 'Delta Rule（差错改写）', alias: '先查旧账，只改不对的地方', desc: '先让旧记忆按 exp(g) 打折遗忘，再查旧本子对当前钥匙 k 的回忆，算出“新值 v − 旧回忆”的差错，按力度 β 写回去。' },
+        { term: '非对称 GVA 2:1', alias: '2 本记账本共用 1 把钥匙', desc: 'Qwen4 的 GDN 有 16 个 K 头和 32 个 V 头，每 2 个 V 头共享同 1 个 K 钥匙，既节省搬运又保留大记忆容量。' },
+        { term: 'W=4 环形缓冲（Ring Buffer）', alias: '4 格旋转餐桌，不用全桌端盘子', desc: '因果短卷积每次只看最近 4 个词。转盘指针每次 +1 覆盖最老槽位，把 4 次显存写入降为 1 次，还顺手融合 SiLU 激活。' },
+        { term: 'Chunk-64 WY 并行化', alias: '把 8192 步排队改成 128 批齐步走', desc: 'Prefill 时把长序列切成每块 64 词，用 WY 变换把块内递推变成 64×64 矩阵乘法喂给 Tensor Core，提速 10~23 倍！' },
+        { term: 'QSA Indexer + GPU Radix Select', alias: '先扫 4:1 目录，显卡原地挑重点', desc: '每 4 词均值压缩成 1 条目录，4 个轻头打分后，单 CTA 512 线程在 GPU 原地选出 Top-512 组（固定 2048 词），绝不传回 CPU 排序。' },
+        { term: 'GQA 8:1 + 25% Partial RoPE', alias: '8 人拼车读 KV + 只转前四分之一维度', desc: '16 个 Q 头共用 2 个 KV 头省 8 倍显存带宽；256 维里只给前 64 维做旋转位置编码，后 192 维直通省算力。' },
+        { term: 'Online Softmax + Split-K', alias: '后悔药在线归一 + 拆单塞满 36 车间', desc: '不写 N×N 大表回显存，靠 (m, l, O) 三数随时缩水修正；Decode 时把 2048 预算拆成 18 份交给全部 36 个 SM 并行狂搬。' }
+      ];
+
+      var dictChecked = {};
+      function renderDict() {
+        var grid = document.getElementById('dict-grid');
+        grid.innerHTML = '';
+        var doneCnt = Object.keys(dictChecked).length;
+        document.getElementById('dict-progress').textContent = '已看懂 ' + doneCnt + ' / ' + DICT_TERMS.length;
+
+        DICT_TERMS.forEach(function (t, idx) {
+          var ok = !!dictChecked[idx];
+          var btn = document.createElement('button');
+          btn.type = 'button';
+          btn.className = 'tile-anim text-left p-3.5 rounded-xl border space-y-1.5 cursor-pointer ' + (ok ? 'tint-ok' : 'bg-[var(--content)] border-[var(--card-border)]');
+          btn.innerHTML =
+            '<div class="flex items-center justify-between gap-2">' +
+              '<span class="font-bold text-sm">' + t.term + '</span>' +
+              '<span class="text-xs px-2 py-0.5 rounded-full border ' + (ok ? 'tint-ok text-[var(--success)] font-semibold' : 'border-[var(--border)] text-[var(--muted-foreground)]') + '">' + (ok ? '✓ 看懂了' : '点我打卡') + '</span>' +
+            '</div>' +
+            '<div class="text-xs font-semibold text-[var(--primary)]">大白话：' + t.alias + '</div>' +
+            '<p class="text-xs text-[var(--muted-foreground)] leading-relaxed">' + t.desc + '</p>';
+          btn.addEventListener('click', function () {
+            if (dictChecked[idx]) delete dictChecked[idx];
+            else dictChecked[idx] = true;
+            renderDict();
+          });
+          grid.appendChild(btn);
+        });
+      }
+      renderDict();
+
+      // 响应主题切换重绘动态着色
+      window.addEventListener('themechange', function () {
+        renderGDNState();
+      });
+    })();
+  </script>
+
+  <!-- 统一主题切换脚本（与全站 localStorage 键及 themechange 事件完全一致） -->
+  <script>
+    (function () {
+      var btn = document.getElementById('v-theme-btn');
+      function syncLabel() {
+        var cur = document.documentElement.getAttribute('data-theme') || 'dark';
+        if (btn) btn.textContent = cur === 'dark' ? '☀️ 切换亮色' : '🌙 切换暗色';
+      }
+      syncLabel();
+      if (btn) {
+        btn.addEventListener('click', function () {
+          var cur = document.documentElement.getAttribute('data-theme') || 'dark';
+          var next = cur === 'dark' ? 'light' : 'dark';
+          document.documentElement.setAttribute('data-theme', next);
+          try { localStorage.setItem('qwen4-sm120-theme', next); } catch (e) {}
+          syncLabel();
+          window.dispatchEvent(new Event('themechange'));
+        });
+      }
+    })();
+  </script>
+</body>
+</html>

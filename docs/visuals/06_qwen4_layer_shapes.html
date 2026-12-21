@@ -1,0 +1,219 @@
+<!DOCTYPE html>
+<html lang="zh-CN" data-theme="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>06 · 1 层 Qwen4 主投影 / MoE Gate&amp;Up / Down 流水线 | qwen4-sm120 离线互动图解</title>
+  <script>
+    (function () {
+      try {
+        var t = localStorage.getItem('qwen4-sm120-theme') || 'dark';
+        document.documentElement.setAttribute('data-theme', t);
+      } catch (e) {
+        document.documentElement.setAttribute('data-theme', 'dark');
+      }
+    })();
+  </script>
+  <link rel="stylesheet" href="./shared_theme.css" />
+<style>
+    .tint-pri { background: color-mix(in srgb, var(--primary) 16%, transparent); border-color: var(--primary); }
+    .tint-ok  { background: color-mix(in srgb, var(--success) 15%, transparent); border-color: var(--success); }
+    .tint-war { background: color-mix(in srgb, var(--warning) 16%, transparent); border-color: var(--warning); }
+    .tint-mut { background: color-mix(in srgb, var(--muted-foreground) 8%, transparent); border-color: var(--card-border); }
+    .pill-pri { background: color-mix(in srgb, var(--primary) 18%, transparent); color: var(--primary); }
+    .smooth { transition: all 200ms ease; }
+  </style>
+</head>
+<body class="bg-[var(--background)] text-[var(--foreground)] antialiased m-0 p-0">
+  <nav class="v-topbar" aria-label="课程导航">
+    <div class="v-topbar-inner">
+      <div class="v-nav-group">
+        <a class="v-nav-btn" href="./index.html">← 返回课程总目录</a>
+        <a class="v-nav-btn v-nav-btn-pri" href="../../LEARNING_GRAPH.html#MOE_INSIGHT">🕸️ 打开知识网</a>
+      </div>
+      <div class="v-crumb">
+        <span class="v-crumb-badge">06 / 22</span>
+        <span>💡 追问顿悟 · 35B-A3B</span>
+      </div>
+      <div class="v-nav-group">
+        <a class="v-nav-btn" href="./05_v1_coalesced_bench.html" title="上一节：v1 合并访存实测战报：单变量暴涨 5×~15.5×">‹ 05</a>
+        <a class="v-nav-btn" href="./07_warp_shuffle_vs_smem.html" title="下一节：抄黑板全班刹车 vs Warp Shuffle 口袋直连">07 ›</a>
+        <button id="v-theme-btn" type="button" class="v-nav-btn">☀️ 切换亮色</button>
+      </div>
+    </div>
+  </nav>
+  <main class="v-shell">
+    <header class="v-page-head">
+      <div class="v-page-meta">
+        <span>💡 追问顿悟 · 35B-A3B</span>
+        <a class="v-crumb-badge" href="../../LEARNING_GRAPH.html#MOE_INSIGHT" title="在知识网中定位此节点">节点 MOE_INSIGHT</a><a class="v-crumb-badge" href="../../LEARNING_GRAPH.html#1.2" title="在知识网中定位此节点">节点 1.2</a>
+        <span class="font-mono">256 专家总容量 131K · 单字活跃仅 8+1 位</span>
+      </div>
+      <h1 class="v-page-title">06 · 1 层 Qwen4 主投影 / MoE Gate&amp;Up / Down 流水线</h1>
+      <p class="v-page-sub">一图看透为何 256×512 专家架构总脑容达 35B，却每字只唤醒 8+1 位专家（A3B），以及三个核心基准形状从哪来。</p>
+    </header>
+
+    <section class="v-stage-card">
+<div class="py-1.5 space-y-2.5 min-w-0">
+    <!-- 唯一控制栏 -->
+    <div class="flex flex-wrap items-center justify-between gap-2 pb-2 border-b border-[var(--card-border)] text-xs">
+      <div class="flex flex-wrap items-center gap-1.5">
+        <button data-p="main" class="p-btn px-2.5 py-1 rounded-md font-semibold border cursor-pointer">① 主投影 (2048×2048)</button>
+        <button data-p="gate" class="p-btn px-2.5 py-1 rounded-md font-semibold border cursor-pointer">② MoE Gate/Up (512×2048)</button>
+        <button data-p="down" class="p-btn px-2.5 py-1 rounded-md font-semibold border cursor-pointer">③ MoE Down (2048×512)</button>
+      </div>
+      <span id="meta-pill" class="px-2 py-0.5 rounded-full font-mono font-semibold pill-pri tabular-nums"></span>
+    </div>
+
+    <!-- 中间：1 层 Qwen4 流水线 + 矩阵真实长宽比 -->
+    <div class="grid grid-cols-1 sm:grid-cols-12 gap-3 items-center min-w-0">
+      <!-- 左：1 层流水线（点击卡片也可切换） -->
+      <div class="sm:col-span-8 space-y-2 min-w-0">
+        <div class="text-xs font-semibold">1 个字（2048 维特征卡片）穿过 Qwen4 每一层的路线图：</div>
+        <div class="flex flex-wrap items-center gap-1.5 text-xs">
+          <div class="px-2 py-2 rounded-lg border tint-mut text-center shrink-0">
+            <div class="font-bold">输入字</div>
+            <div class="font-mono text-[var(--muted-foreground)]">2048</div>
+          </div>
+          <span class="text-[var(--muted-foreground)] font-bold">→</span>
+
+          <button data-p="main" class="pipe-node smooth px-2.5 py-2 rounded-lg border text-left cursor-pointer">
+            <div class="font-bold">① 主投影</div>
+            <div class="font-mono">2048 → 2048</div>
+          </button>
+          <span class="text-[var(--muted-foreground)] font-bold">→</span>
+
+          <div class="px-2 py-1.5 rounded-lg border border-dashed border-[var(--border)] bg-[var(--content)] text-center shrink-0">
+            <div class="font-semibold">挑 8/256 位</div>
+            <div class="text-[var(--muted-foreground)]">专科专家</div>
+          </div>
+          <span class="text-[var(--muted-foreground)] font-bold">→</span>
+
+          <button data-p="gate" class="pipe-node smooth px-2.5 py-2 rounded-lg border text-left cursor-pointer">
+            <div class="font-bold">② Gate / Up</div>
+            <div class="font-mono">2048 → 512</div>
+          </button>
+          <span class="text-[var(--muted-foreground)] font-bold">→</span>
+
+          <button data-p="down" class="pipe-node smooth px-2.5 py-2 rounded-lg border text-left cursor-pointer">
+            <div class="font-bold">③ Down</div>
+            <div class="font-mono">512 → 2048</div>
+          </button>
+          <span class="text-[var(--muted-foreground)] font-bold">→</span>
+
+          <div class="px-2 py-2 rounded-lg border tint-mut text-center shrink-0">
+            <div class="font-bold">送下层</div>
+            <div class="font-mono text-[var(--muted-foreground)]">2048</div>
+          </div>
+        </div>
+        <div id="role-detail" class="p-2.5 rounded-lg border text-xs leading-relaxed"></div>
+      </div>
+
+      <!-- 右：矩阵真实形状几何示意（解释为什么性能特征完全不同） -->
+      <div class="sm:col-span-4 p-2.5 rounded-lg border border-[var(--card-border)] bg-[var(--content)] flex flex-col items-center justify-center gap-2 min-w-0">
+        <div class="text-xs font-semibold">权重表 W 真实长宽比</div>
+        <div class="h-28 flex items-center justify-center">
+          <div id="shape-box" class="smooth rounded-md border-2 tint-pri flex flex-col items-center justify-center font-mono text-xs font-bold text-[var(--primary)]"></div>
+        </div>
+        <div id="hw-hint" class="text-xs text-[var(--muted-foreground)] text-center leading-snug"></div>
+      </div>
+    </div>
+  </div>
+    </section>
+
+    <footer class="v-pager">
+      <a class="v-pager-link" href="./05_v1_coalesced_bench.html">← 上一节：05 · v1 合并访存实测战报：单变量暴涨 5×~15.…</a>
+      <a class="v-pager-link" href="./index.html">📚 全部 22 个互动图解</a>
+      <a class="v-pager-link" href="./07_warp_shuffle_vs_smem.html">下一节：07 · 抄黑板全班刹车 vs Warp Shuffle … →</a>
+    </footer>
+  </main>
+<script>
+    const INFO = {
+      main: {
+        pill: 'W = 2048×2048 · 8.0 MiB · v1: 26.6 µs',
+        boxW: '96px', boxH: '96px', boxTxt: '高 N=2048\n宽 K=2048',
+        hwHint: '方方正正大矩阵：256 工队喂满 36 车间，v1 轻松飚到 315 GB/s！',
+        tone: 'tint-pri',
+        detail:
+          '<strong>① 主投影（Attention / DeltaNet 里的 Q/K/V/O 投影）：</strong><br/>' +
+          '把当前这个字的 <strong>2048 维卡片</strong>做线性变换，用来去记忆里查上下文、查完再投影回 <strong>2048 维</strong>。因为输入和输出都是 2048（平级变换），所以权重表是正方形 <code>2048 × 2048</code>。'
+      },
+      gate: {
+        pill: 'W = 512×2048 · 2.0 MiB · v1: 12.3 µs',
+        boxW: '96px', boxH: '32px', boxTxt: '512 × 2048',
+        hwHint: '又扁又宽（只有 512 行）：v1 仅起 64 个工队，36 车间跑完第1波剩28个，出现尾波效应！',
+        tone: 'tint-war',
+        detail:
+          '<strong>② MoE Gate / Up（进入某位专科专家的工作台）：</strong><br/>' +
+          'Qwen4 有 <strong>256 位细粒度小专家</strong>，每次请 8 位会诊。每位专家先用 <code>Up</code> 把 2048 维压进自己的 <strong>512 维工作台</strong>算出“内容”，再平行用 <code>Gate</code> 算出 512 个“开关阀门”相乘（决定放行哪些特征），两个矩阵形状都是 <code>输出512 × 输入2048</code>！'
+      },
+      down: {
+        pill: 'W = 2048×512 · 2.0 MiB · v1: 10.2 µs',
+        boxW: '36px', boxH: '96px', boxTxt: '2048\n×\n512',
+        hwHint: '又瘦又高（每行很短 K=512）：干活很快，收尾黑板同步 6 次的开销就特别显眼！',
+        tone: 'tint-ok',
+        detail:
+          '<strong>③ MoE Down（专家写完结论送回 2048 维主干）：</strong><br/>' +
+          '专家在 512 维工作台算完后，必须变回 <strong>2048 维</strong>才能加回主干送给下一层，所以矩阵倒过来是 <code>输出2048 × 输入512</code>。<br/>' +
+          '<span class="text-[var(--muted-foreground)]">小彩蛋：为什么 512→2048 变大了还叫 Down？因为传统稠密模型是 2048→8192(Up)→2048(Down)，Qwen4 把 8192 拆成了很多 512 窄专家（8×512=4096），但沿用了 <code>down_proj</code> 这个老名字！</span>'
+      }
+    };
+
+    let cur = 'main';
+    function render() {
+      const d = INFO[cur];
+      document.querySelectorAll('.p-btn').forEach(b => {
+        const on = b.dataset.p === cur;
+        b.className = 'p-btn px-2.5 py-1 rounded-md font-semibold border cursor-pointer ' + (
+          on ? 'bg-[var(--primary)] text-[var(--primary-foreground)] border-[var(--primary)]'
+             : 'border-[var(--border)] text-[var(--muted-foreground)]'
+        );
+      });
+      document.querySelectorAll('.pipe-node').forEach(b => {
+        const on = b.dataset.p === cur;
+        b.className = 'pipe-node smooth px-2.5 py-2 rounded-lg border text-left cursor-pointer ' + (
+          on ? d.tone + ' font-bold scale-105' : 'bg-[var(--content)] border-[var(--card-border)] text-[var(--muted-foreground)]'
+        );
+      });
+
+      document.getElementById('meta-pill').textContent = d.pill;
+      const box = document.getElementById('shape-box');
+      box.style.width = d.boxW;
+      box.style.height = d.boxH;
+      box.style.whiteSpace = 'pre-line';
+      box.style.textAlign = 'center';
+      box.textContent = d.boxTxt;
+
+      document.getElementById('hw-hint').textContent = d.hwHint;
+      const det = document.getElementById('role-detail');
+      det.className = 'p-2.5 rounded-lg border text-xs leading-relaxed ' + d.tone;
+      det.innerHTML = d.detail;
+    }
+
+    document.querySelectorAll('.p-btn, .pipe-node').forEach(el => {
+      el.addEventListener('click', () => { cur = el.dataset.p; render(); });
+    });
+    render();
+  </script>
+  <script>
+    (function () {
+      var btn = document.getElementById('v-theme-btn');
+      function syncLabel() {
+        var cur = document.documentElement.getAttribute('data-theme') || 'dark';
+        if (btn) btn.textContent = cur === 'dark' ? '☀️ 切换亮色' : '🌙 切换暗色';
+      }
+      syncLabel();
+      if (btn) {
+        btn.addEventListener('click', function () {
+          var cur = document.documentElement.getAttribute('data-theme') || 'dark';
+          var next = cur === 'dark' ? 'light' : 'dark';
+          document.documentElement.setAttribute('data-theme', next);
+          try { localStorage.setItem('qwen4-sm120-theme', next); } catch (e) {}
+          syncLabel();
+          window.dispatchEvent(new Event('themechange'));
+        });
+      }
+    })();
+  </script>
+</body>
+</html>

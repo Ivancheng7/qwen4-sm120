@@ -1,0 +1,333 @@
+<!DOCTYPE html>
+<html lang="zh-CN" data-theme="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>16 · v4 真卡实测曲线：打脸纸上猜想 + 99.1% 物理天花板 | qwen4-sm120 离线互动图解</title>
+  <script>
+    (function () {
+      try {
+        var t = localStorage.getItem('qwen4-sm120-theme') || 'dark';
+        document.documentElement.setAttribute('data-theme', t);
+      } catch (e) {
+        document.documentElement.setAttribute('data-theme', 'dark');
+      }
+    })();
+  </script>
+  <link rel="stylesheet" href="./shared_theme.css" />
+<style>
+    .tint-ok  { background: color-mix(in srgb, var(--success) 15%, transparent); border-color: var(--success); }
+    .tint-pri { background: color-mix(in srgb, var(--primary) 16%, transparent); border-color: var(--primary); }
+    .tint-war { background: color-mix(in srgb, var(--warning) 16%, transparent); border-color: var(--warning); }
+    .tint-err { background: color-mix(in srgb, var(--error) 15%, transparent); border-color: var(--error); }
+    .pill-ok  { background: color-mix(in srgb, var(--success) 18%, transparent); color: var(--success); }
+    .bar { transition: width 400ms cubic-bezier(0.22, 1, 0.36, 1); }
+  </style>
+</head>
+<body class="bg-[var(--background)] text-[var(--foreground)] antialiased m-0 p-0">
+  <nav class="v-topbar" aria-label="课程导航">
+    <div class="v-topbar-inner">
+      <div class="v-nav-group">
+        <a class="v-nav-btn" href="./index.html">← 返回课程总目录</a>
+        <a class="v-nav-btn v-nav-btn-pri" href="../../LEARNING_GRAPH.html#1.5">🕸️ 打开知识网</a>
+      </div>
+      <div class="v-crumb">
+        <span class="v-crumb-badge">16 / 22</span>
+        <span>1.5 · 第 5 课真卡实测</span>
+      </div>
+      <div class="v-nav-group">
+        <a class="v-nav-btn" href="./15_nvfp4_bit_decoder.html" title="上一节：动手拨 4 个二进制开关拼 NVFP4 E2M1 + W4A16 vs W4A4">‹ 15</a>
+        <a class="v-nav-btn" href="./17_smallblk_zero_ticket.html" title="下一节：零门票小工队 SmallBlk(W=2)：36 车间负载柱状图">17 ›</a>
+        <button id="v-theme-btn" type="button" class="v-nav-btn">☀️ 切换亮色</button>
+      </div>
+    </div>
+  </nav>
+  <main class="v-shell">
+    <header class="v-page-head">
+      <div class="v-page-meta">
+        <span>1.5 · 第 5 课真卡实测</span>
+        <a class="v-crumb-badge" href="../../LEARNING_GRAPH.html#1.5" title="在知识网中定位此节点">节点 1.5</a><a class="v-crumb-badge" href="../../LEARNING_GRAPH.html#SBLK" title="在知识网中定位此节点">节点 SBLK</a>
+        <span class="font-mono">8192×2048 R=4 379.5 GB/s (99.1% D2D 物理极限!)</span>
+      </div>
+      <h1 class="v-page-title">16 · v4 真卡实测曲线：打脸纸上猜想 + 99.1% 物理天花板</h1>
+      <p class="v-page-sub">全 8 核 0 spill 真卡曲线沉淀选型三定律：饿死用 Split-K (+45%)、刚满用 SmallBlk (121.6%)、大 N 用 R=4 摸到 99.1% 天花板！</p>
+    </header>
+
+    <section class="v-stage-card">
+<div class="py-1.5 space-y-2.5 min-w-0">
+    <!-- 唯一紧凑控制栏 -->
+    <div class="flex flex-wrap items-center justify-between gap-2 pb-2 border-b border-[var(--card-border)] text-xs">
+      <div class="flex flex-wrap items-center gap-1.5">
+        <button id="tab-a" type="button" class="px-2.5 py-1 rounded-md font-semibold border cursor-pointer">📈 实验 A：Split-K 真卡实测曲线</button>
+        <button id="tab-b" type="button" class="px-2.5 py-1 rounded-md font-semibold border cursor-pointer">🍳 实验 B：多行复用两极反转</button>
+      </div>
+      <span id="sub-bar" class="flex flex-wrap items-center gap-1"></span>
+    </div>
+
+    <!-- ==================== 实验 A：真卡 Split-K 曲线 ==================== -->
+    <div id="view-a" class="space-y-2 text-xs">
+      <div class="grid grid-cols-1 sm:grid-cols-12 gap-3 items-stretch">
+        <div class="sm:col-span-7 p-2 rounded-lg border border-[var(--card-border)] bg-[var(--content)]">
+          <div class="flex items-center justify-between px-1 pb-1">
+            <span id="a-title" class="font-semibold"></span>
+            <span class="font-mono text-[var(--muted-foreground)]">Cold L2 Graph (GB/s)</span>
+          </div>
+          <svg id="real-svg" viewBox="0 0 420 175" class="w-full h-auto" style="max-height:185px"></svg>
+        </div>
+
+        <div id="a-card" class="sm:col-span-5 p-2.5 rounded-lg border space-y-2 flex flex-col justify-between leading-relaxed"></div>
+      </div>
+      <div id="a-bottom" class="pt-2 border-t border-[var(--card-border)] leading-relaxed"></div>
+    </div>
+
+    <!-- ==================== 实验 B：多行复用两极反转 ==================== -->
+    <div id="view-b" class="hidden space-y-2 text-xs">
+      <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+        <!-- 小 N 有毒 -->
+        <div class="p-2.5 rounded-lg border tint-err space-y-2">
+          <div class="flex items-center justify-between">
+            <span class="font-bold text-[var(--error)]">☠️ 小矩阵 512×2048：多行复用反而有毒！</span>
+            <span class="font-mono font-bold text-[var(--error)]">0.71× 暴跌</span>
+          </div>
+          <div class="space-y-1.5 font-mono">
+            <div>
+              <div class="flex justify-between"><span>R=1 (64 工队 · 36 SM全满)</span><span class="font-bold text-[var(--success)]">206.6 GB/s</span></div>
+              <div class="h-2.5 rounded-full bg-[var(--card)] overflow-hidden mt-0.5"><div class="bar h-full bg-[var(--success)]" style="width:100%"></div></div>
+            </div>
+            <div>
+              <div class="flex justify-between"><span>R=2 (32 工队 · 4 SM 饿死)</span><span>205.3 GB/s</span></div>
+              <div class="h-2.5 rounded-full bg-[var(--card)] overflow-hidden mt-0.5"><div class="bar h-full bg-[var(--warning)]" style="width:99%"></div></div>
+            </div>
+            <div>
+              <div class="flex justify-between"><span>R=4 (仅 16 工队 · 20 SM 饿死!)</span><span class="font-bold text-[var(--error)]">146.6 GB/s</span></div>
+              <div class="h-2.5 rounded-full bg-[var(--card)] overflow-hidden mt-0.5"><div class="bar h-full bg-[var(--error)]" style="width:71%"></div></div>
+            </div>
+          </div>
+          <div class="text-[var(--muted-foreground)]">1 个小队包揽 4 行，总工队直接除以 4（64→16），把一半多车间活活饿死！</div>
+        </div>
+
+        <!-- 大 N 封神 -->
+        <div class="p-2.5 rounded-lg border tint-ok space-y-2">
+          <div class="flex items-center justify-between">
+            <span class="font-bold text-[var(--success)]">🏆 大矩阵 8192×2048：R=4 飙到 99.1% 光速！</span>
+            <span class="font-mono font-bold text-[var(--success)]">379.5 GB/s!</span>
+          </div>
+          <div class="space-y-1.5 font-mono">
+            <div>
+              <div class="flex justify-between"><span>R=1 (1024 工队 · 40 regs)</span><span>372.6 GB/s (97.3%)</span></div>
+              <div class="h-2.5 rounded-full bg-[var(--card)] overflow-hidden mt-0.5"><div class="bar h-full bg-[var(--primary)]" style="width:97.3%"></div></div>
+            </div>
+            <div>
+              <div class="flex justify-between"><span>R=2 (512 工队 · 40 regs)</span><span>372.9 GB/s (97.4%)</span></div>
+              <div class="h-2.5 rounded-full bg-[var(--card)] overflow-hidden mt-0.5"><div class="bar h-full bg-[var(--primary)]" style="width:97.4%"></div></div>
+            </div>
+            <div>
+              <div class="flex justify-between"><span class="font-bold">R=4 (256 工队 · 42 regs 0 spill!)</span><span class="font-bold text-[var(--success)]">379.5 GB/s (99.1%!)</span></div>
+              <div class="h-3 rounded-full bg-[var(--card)] overflow-hidden mt-0.5"><div class="bar h-full bg-[var(--success)]" style="width:99.1%"></div></div>
+            </div>
+          </div>
+          <div class="text-[var(--muted-foreground)]">把过剩 1024 工队压成黄金 256 工队 + 省 75% <code>x</code> 加载，几乎摸到 <strong>382.94 GB/s</strong> 物理极限！</div>
+        </div>
+      </div>
+
+      <div class="pt-2 border-t border-[var(--card-border)] leading-relaxed">
+        <span class="font-semibold text-[var(--success)]">全三形状战绩刷新（全员 0 spill / 0 SMEM）：</span>
+        <code>512×2048</code> 零门票小工队 <strong>214.7 GB/s (121.6% cuBLAS)</strong> ·
+        <code>2048×2048</code> <strong>342.1 GB/s (100.3% cuBLAS)</strong> ·
+        <code>2048×512</code> <strong>213.3 GB/s (103.9% cuBLAS)</strong> ·
+        <code>8192×2048</code> <strong>379.5 GB/s (99.1% 物理天花板!)</strong>
+      </div>
+    </div>
+  </div>
+    </section>
+
+    <footer class="v-pager">
+      <a class="v-pager-link" href="./15_nvfp4_bit_decoder.html">← 上一节：15 · 动手拨 4 个二进制开关拼 NVFP4 E2M1…</a>
+      <a class="v-pager-link" href="./index.html">📚 全部 22 个互动图解</a>
+      <a class="v-pager-link" href="./17_smallblk_zero_ticket.html">下一节：17 · 零门票小工队 SmallBlk(W=2)：36 … →</a>
+    </footer>
+  </main>
+<script>
+    let tab = 'a';
+    let shape = '128x8192';
+
+    const CURVES = {
+      '128x8192': {
+        label: '128×8192 (真起飞 +45%!)',
+        title: '128×8192（2 MiB，S=1 仅 16 工队饿死 20 个车间！）',
+        maxY: 240,
+        cuB: 172.92,
+        pts: [
+          { s: 1,  bw: 141.90, us: 14.90, note: '16 工队，20 车间饿死' },
+          { s: 2,  bw: 172.02, us: 12.29, note: '32 工队，+21%' },
+          { s: 4,  bw: 205.14, us: 10.30, note: '64 工队喂满，+45%!' },
+          { s: 8,  bw: 205.78, us: 10.27, note: '128 工队，119% 反超官方!' },
+          { s: 16, bw: 205.78, us: 10.27, note: '256 工队仍满32人' }
+        ],
+        tone: 'tint-ok',
+        card: `
+          <div class="font-bold text-sm text-[var(--success)]">🚀 Split-K 真正起飞的铁证！</div>
+          <div>同样是 <strong>2.00 MiB</strong> 权重，因为只有 128 行，<code>S=1</code> 仅派出 <strong>16 个工队</strong>（36 车间里有 <strong>20 个空转</strong>），速度卡死在 <code>141.9 GB/s</code>。</div>
+          <div>一旦切 <strong>S=4 / S=8</strong>，工队飙到 64 / 128 喂满全卡，耗时从 <strong>14.90 → 10.27 µs（暴涨 1.45×）</strong>，反杀官方 <code>cuBLASLt</code>（172.9 GB/s）达 <strong>119%</strong>！</div>
+        `,
+        bottom: '<span class="font-semibold text-[var(--success)]">真卡印证定律 ①：</span>只有当 <code>S=1</code> 真的饿死了车间（工队数 &lt; 36 车间）时，Split-K 才会立竿见影狂涨 +45%！点右上角切到 <strong>512×2048</strong> 看真卡怎么打脸纸上猜想！'
+      },
+      '512x2048': {
+        label: '512×2048 (真卡打脸!)',
+        title: '512×2048（2 MiB，S=1 已有 64 工队，绿虚线 = 零门票小工队 214.7）',
+        maxY: 240,
+        cuB: 176.60,
+        bonus: 214.69,
+        pts: [
+          { s: 1,  bw: 206.59, us: 10.18, note: '64 工队已满36车间' },
+          { s: 2,  bw: 205.30, us: 10.24, note: '合账门票抵消收益' },
+          { s: 4,  bw: 205.30, us: 10.24, note: '合账门票抵消收益' },
+          { s: 8,  bw: 205.30, us: 10.24, note: '合账门票抵消收益' },
+          { s: 16, bw: 174.96, us: 12.02, note: '16/32 工人空转暴跌!' }
+        ],
+        tone: 'tint-war',
+        card: `
+          <div class="font-bold text-sm text-[var(--warning)]">🤯 真卡打脸：为什么 512×2048 切段反而不赚？</div>
+          <div><code>512×2048</code> 在 <code>S=1</code> 已经有 <strong>64 工队（＞36 SM）</strong>，强上 2 阶段 Split-K 要额外付 <strong>~1–2 µs 合账核门票</strong>，直接吃光微弱尾波收益；切到 <code>S=16</code> 时一半工人空转，直接跌到 <strong>175 GB/s</strong>！</div>
+          <div><strong>彩蛋胜出者：</strong>不切 K、直接把每工队拆瘦（<code>SmallBlk W=2</code>，零合账门票，256 工队）跑出 <strong>9.79 µs / 214.7 GB/s（121.6% 反杀官方！）</strong></div>
+        `,
+        bottom: '<span class="font-semibold text-[var(--warning)]">真卡教做人 ②：</span>纸上猜想必须接受真卡检验！当 36 车间已经吃饱、总搬运只有 2 MiB（~5.5 µs）时，省掉 1 µs 的“合账门票”比硬切 Split-K 更香！再点 <strong>2048×512</strong> 看切太碎惨案！'
+      },
+      '2048x512': {
+        label: '2048×512 (切碎惨崩!)',
+        title: '2048×512（K 很短 = 512，硬切 Split-K 直接血崩！）',
+        maxY: 240,
+        cuB: 205.30,
+        pts: [
+          { s: 1,  bw: 207.24, us: 10.14, note: '32/32 满员干活' },
+          { s: 2,  bw: 204.66, us: 10.27, note: '32/32 干活' },
+          { s: 4,  bw: 204.34, us: 10.29, note: '16/32 半数空转!' },
+          { s: 8,  bw: 131.13, us: 16.03, note: '8/32 干活，雪崩!' },
+          { s: 16, bw: 93.19,  us: 22.56, note: '仅 4/32 干活，0.45×!' }
+        ],
+        tone: 'tint-err',
+        card: `
+          <div class="font-bold text-sm text-[var(--error)]">💥 教科书级实锤：切太碎的断崖式崩塌！</div>
+          <div>因为每行 <code>K=512</code> 只有 <strong>64 铲</strong>，一旦切到 <code>S=8</code> 每段仅 8 铲，<strong>32 个工人里 24 个没活干</strong>；切到 <code>S=16</code> 更惨，<strong>28/32 工人原地发呆</strong>，还派出 4096 个空工队！</div>
+          <div>结果耗时从 <strong>10.14 µs</strong> 暴涨成 <strong>22.56 µs（带宽腰斩到 93.2 GB/s，仅剩 0.45×！）</strong></div>
+        `,
+        bottom: '<span class="font-semibold text-[var(--error)]">一条写进肌肉记忆的铁律：</span>永远不能把每段切到少于 <strong>32 铲（256 个 BF16）</strong>，否则小队里大半工人空手白站着，性能直接断崖式雪崩！'
+      }
+    };
+
+    function getVar(k) { return getComputedStyle(document.documentElement).getPropertyValue(k).trim(); }
+
+    function renderA() {
+      const cfg = CURVES[shape];
+      document.getElementById('a-title').textContent = cfg.title;
+
+      const svg = document.getElementById('real-svg');
+      const fg = getVar('--foreground');
+      const muted = getVar('--muted-foreground');
+      const border = getVar('--border');
+      const pri = getVar('--primary');
+      const ok = getVar('--success');
+      const err = getVar('--error');
+      const war = getVar('--warning');
+      const card = getVar('--card');
+
+      const padL = 42, padR = 20, padT = 16, padB = 30;
+      const cw = 420 - padL - padR;
+      const ch = 175 - padT - padB;
+      const pts = cfg.pts;
+      const xs = pts.map((_, i) => padL + (i / (pts.length - 1)) * cw);
+      const ys = pts.map(p => padT + ch - (p.bw / cfg.maxY) * ch);
+
+      let out = '';
+      // 水平网格
+      [60, 120, 180, 240].forEach(v => {
+        const y = padT + ch - (v / cfg.maxY) * ch;
+        out += `<line x1="${padL}" y1="${y}" x2="${420 - padR}" y2="${y}" stroke="${border}" stroke-dasharray="3 3" stroke-opacity="0.5"/>`;
+        out += `<text x="${padL - 5}" y="${y + 4}" text-anchor="end" fill="${muted}" font-size="12">${v}</text>`;
+      });
+
+      // cuBLASLt 参考线
+      const cbY = padT + ch - (cfg.cuB / cfg.maxY) * ch;
+      out += `<line x1="${padL}" y1="${cbY}" x2="${420 - padR}" y2="${cbY}" stroke="${pri}" stroke-dasharray="5 3" stroke-width="1.5"/>`;
+      out += `<text x="${420 - padR}" y="${cbY - 4}" text-anchor="end" fill="${pri}" font-size="12" font-weight="600">cuBLASLt ${cfg.cuB.toFixed(0)}</text>`;
+
+      // Bonus SmallBlk 线（仅 512x2048）
+      if (cfg.bonus) {
+        const bnY = padT + ch - (cfg.bonus / cfg.maxY) * ch;
+        out += `<line x1="${padL}" y1="${bnY}" x2="${420 - padR}" y2="${bnY}" stroke="${ok}" stroke-dasharray="4 3" stroke-width="1.6"/>`;
+        out += `<text x="${420 - padR}" y="${bnY - 4}" text-anchor="end" fill="${ok}" font-size="12" font-weight="700">零门票小工队 ${cfg.bonus.toFixed(1)}</text>`;
+      }
+
+      // 实测折线
+      const lineCol = shape === '128x8192' ? ok : (shape === '2048x512' ? err : war);
+      const pathD = xs.map((x, i) => `${i === 0 ? 'M' : 'L'} ${x.toFixed(1)} ${ys[i].toFixed(1)}`).join(' ');
+      out += `<path d="${pathD}" fill="none" stroke="${lineCol}" stroke-width="2.8"/>`;
+
+      // 数据点 + 数值标签
+      pts.forEach((p, i) => {
+        out += `<circle cx="${xs[i]}" cy="${ys[i]}" r="5.5" fill="${card}" stroke="${lineCol}" stroke-width="2.5"/>`;
+        const lblY = ys[i] > padT + 22 ? ys[i] - 9 : ys[i] + 16;
+        out += `<text x="${xs[i]}" y="${lblY}" text-anchor="middle" fill="${fg}" font-size="12" font-weight="700">${p.bw.toFixed(0)}</text>`;
+        out += `<text x="${xs[i]}" y="${padT + ch + 18}" text-anchor="middle" fill="${muted}" font-size="12">S=${p.s}</text>`;
+      });
+
+      svg.innerHTML = out;
+      const cardEl = document.getElementById('a-card');
+      cardEl.className = `sm:col-span-5 p-2.5 rounded-lg border space-y-2 flex flex-col justify-between leading-relaxed ${cfg.tone}`;
+      cardEl.innerHTML = cfg.card;
+      document.getElementById('a-bottom').innerHTML = cfg.bottom;
+    }
+
+    function render() {
+      const ba = document.getElementById('tab-a');
+      const bb = document.getElementById('tab-b');
+      ba.className = 'px-2.5 py-1 rounded-md font-semibold border cursor-pointer ' + (tab === 'a' ? 'bg-[var(--primary)] text-[var(--primary-foreground)] border-[var(--primary)]' : 'border-[var(--border)] text-[var(--muted-foreground)]');
+      bb.className = 'px-2.5 py-1 rounded-md font-semibold border cursor-pointer ' + (tab === 'b' ? 'bg-[var(--primary)] text-[var(--primary-foreground)] border-[var(--primary)]' : 'border-[var(--border)] text-[var(--muted-foreground)]');
+
+      document.getElementById('view-a').classList.toggle('hidden', tab !== 'a');
+      document.getElementById('view-b').classList.toggle('hidden', tab !== 'b');
+
+      const sb = document.getElementById('sub-bar');
+      sb.innerHTML = '';
+      if (tab === 'a') {
+        Object.keys(CURVES).forEach(k => {
+          const b = document.createElement('button');
+          b.type = 'button';
+          b.className = 'px-2 py-0.5 rounded border cursor-pointer ' + (shape === k ? 'bg-[var(--primary)] text-[var(--primary-foreground)] border-[var(--primary)] font-bold' : 'border-[var(--border)] text-[var(--muted-foreground)]');
+          b.textContent = CURVES[k].label;
+          b.onclick = () => { shape = k; render(); };
+          sb.appendChild(b);
+        });
+        renderA();
+      } else {
+        sb.innerHTML = '<span class="px-2 py-0.5 rounded-full font-bold pill-ok">🏆 8192×2048 飙至 99.1% D2D 天花板!</span>';
+      }
+    }
+
+    document.getElementById('tab-a').onclick = () => { tab = 'a'; render(); };
+    document.getElementById('tab-b').onclick = () => { tab = 'b'; render(); };
+    window.addEventListener('themechange', () => { if (tab === 'a') renderA(); });
+    render();
+  </script>
+  <script>
+    (function () {
+      var btn = document.getElementById('v-theme-btn');
+      function syncLabel() {
+        var cur = document.documentElement.getAttribute('data-theme') || 'dark';
+        if (btn) btn.textContent = cur === 'dark' ? '☀️ 切换亮色' : '🌙 切换暗色';
+      }
+      syncLabel();
+      if (btn) {
+        btn.addEventListener('click', function () {
+          var cur = document.documentElement.getAttribute('data-theme') || 'dark';
+          var next = cur === 'dark' ? 'light' : 'dark';
+          document.documentElement.setAttribute('data-theme', next);
+          try { localStorage.setItem('qwen4-sm120-theme', next); } catch (e) {}
+          syncLabel();
+          window.dispatchEvent(new Event('themechange'));
+        });
+      }
+    })();
+  </script>
+</body>
+</html>
