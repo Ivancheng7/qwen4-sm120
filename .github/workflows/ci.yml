@@ -85,6 +85,7 @@ jobs:
             -DQWEN4_BUILD_CUBLAS_JUDGES=OFF
 
       - name: Build core library and flagship zero-cuBLAS binaries (capture ptxas -v)
+        shell: bash
         run: |
           set -o pipefail
           cmake --build build_ci -j2 --target \
