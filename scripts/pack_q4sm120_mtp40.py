@@ -82,7 +82,7 @@ def main() -> None:
         quantize_nvfp4,
         wht_rotate_k,
     )
-    from pack_q4sm120_v2_proto import dequantize_e8p_g64, get_e8p_v2_codebook, quantize_e8p_g64
+    from pack_q4sm120_v2_proto import dequantize_e8p_g64, get_e8p_v2_codebook
 
     t0 = time.time()
     dev = torch.device(args.device)
@@ -306,7 +306,7 @@ def main() -> None:
             assert ranges[i - 1][1] <= ranges[i][0], f"Overlap: {ranges[i-1]} vs {ranges[i]}"
 
     print(f"\n[DONE & VERIFIED] {args.out}")
-    print(f"  Tensors     : 30 canonical blk.40 MTP tensors (layer_id=40, all 4 KiB aligned, 0 overlaps, 0 NaN/Inf)")
+    print("  Tensors     : 30 canonical blk.40 MTP tensors (layer_id=40, all 4 KiB aligned, 0 overlaps, 0 NaN/Inf)")
     print(f"  File size   : {total_bytes / (1024**2):.2f} MiB ({total_bytes:,} B)")
     print(f"  GPU arena   : {writer.gpu_arena_bytes / (1024**2):.2f} MiB ({writer.gpu_arena_bytes:,} B)")
     print(f"  SHA-256     : {sha}")

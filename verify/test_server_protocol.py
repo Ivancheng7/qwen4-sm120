@@ -21,7 +21,6 @@ import http.client
 import json
 import os
 import socket
-import statistics
 import sys
 import tempfile
 import threading
@@ -1558,7 +1557,7 @@ def run_live_suite(url: str, model_name: str, soak_rounds: int, json_out: Option
 
     # 4. Mid-stream SSE disconnect isolation (3 rounds)
     disconnect_ok = True
-    for r_idx in range(3):
+    for _r_idx in range(3):
         raw_sse_drop_mid_stream(
             host,
             port,

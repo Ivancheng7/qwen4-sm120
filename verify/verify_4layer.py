@@ -328,7 +328,6 @@ def verify_4layer(dump_dir: str) -> int:
                 ld["k_cache"] = torch.cat([ld["k_cache"], k.unsqueeze(0)], dim=0)
                 ld["v_cache"] = torch.cat([ld["v_cache"], v.unsqueeze(0)], dim=0)
 
-                kv_len = ld["k_cache"].shape[0]
                 attn_scale = 1.0 / math.sqrt(float(D_qsa))
                 gqa_ratio = Hq // Hkv
                 o_heads = []

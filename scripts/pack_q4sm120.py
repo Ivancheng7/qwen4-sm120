@@ -36,7 +36,6 @@ import re
 import shutil
 import struct
 import subprocess
-import sys
 import time
 import urllib.request
 import zlib
@@ -1506,7 +1505,7 @@ def _download_file(url: str, dst: Path, chunk_mb: int = 4, max_retries: int = 6,
                         out.write(buf)
                         written += len(buf)
                 return written, max(time.time() - t0, 1e-6)
-        except Exception as exc:
+        except Exception:
             if attempt == max_retries:
                 raise
             time.sleep(min(30, 2 ** attempt))
@@ -2549,7 +2548,6 @@ def verify_q4sm120(path: str) -> None:
             u = struct.unpack("<128s2Ii3I4IfI6Q", raw_e[:224])
             name = u[0].split(b"\x00", 1)[0].decode("utf-8")
             dtype, flags, layer_id, wb, gs, ndim = u[1:7]
-            shape = u[7:11][:ndim]
             t_scale = u[11]
             d_off, d_len, a_off, a_len, s_off, s_len = u[13:19]
 

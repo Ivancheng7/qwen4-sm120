@@ -233,13 +233,11 @@ def main() -> None:
     from pack_q4sm120 import (
         DTYPE_HQ2_G32,
         DTYPE_HQ3_G32,
-        Q4SM120_ALIGNMENT,
         Q4SM120_ENTRY_BYTES,
         Q4SM120_HEADER_BYTES,
         Q4SM120_MAGIC,
         Q4SM120_VERSION,
         SOURCE_OFFICIAL_FP8,
-        Q4sm120Writer,
         _download_file,
         _remote_base_url,
         align_up,
@@ -385,7 +383,7 @@ def main() -> None:
         with open(out_path, "wb") as dst_fp:
             dst_fp.truncate(total_file_bytes)
             with open(v1_path, "rb") as src_fp:
-                for oe, ne in zip(v1_entries, v2_entries):
+                for oe, ne in zip(v1_entries, v2_entries, strict=True):
                     if oe["name"] in repack_targets:
                         continue
                     if oe["data_bytes"] > 0:
@@ -457,7 +455,7 @@ def main() -> None:
                         for b0 in range(0, len(items), 16):
                             batch = items[b0 : b0 + 16]
                             w_list = []
-                            for eid, wk, sk in batch:
+                            for _eid, wk, sk in batch:
                                 wf = sf.get_tensor(wk).to(dev)
                                 sc = sf.get_tensor(sk).to(dev) if sk else None
                                 w_list.append(dequant_fp8_block_weight(wf, sc))

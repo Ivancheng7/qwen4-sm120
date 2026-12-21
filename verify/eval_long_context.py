@@ -26,7 +26,6 @@ import argparse
 import ast
 import datetime
 import http.client
-import io
 import json
 import math
 import os
@@ -41,7 +40,7 @@ import urllib.parse
 import zipfile
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
-from typing import Any, Dict, Iterable, List, Optional, Sequence, Tuple
+from typing import Any, Dict, List, Optional, Sequence, Tuple
 
 SCHEMA_VERSION = "1.0"
 
@@ -1116,7 +1115,7 @@ def compare_equiv_npz(
             na = 0.0
             nb = 0.0
             me = 0.0
-            for a, b in zip(gp, gd):
+            for a, b in zip(gp, gd, strict=True):
                 e = abs(a - b)
                 if e > me:
                     me = e

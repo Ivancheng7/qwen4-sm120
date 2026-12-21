@@ -28,7 +28,7 @@ import urllib.parse
 import uuid
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
-from typing import Any, Dict, List, Optional, Sequence, Tuple
+from typing import Any, Dict, List, Optional, Sequence
 
 REPO_ROOT = Path(__file__).resolve().parents[1]
 MODEL_DIR = Path(os.environ.get("QWEN4_MODEL_DIR", str(REPO_ROOT / "models")))
@@ -487,7 +487,7 @@ def cmd_bench_gguf(args: argparse.Namespace) -> int:
             cmd = ["/usr/bin/time", "-f", "TIME_MAX_RSS_KB=%M"] + base_args + ["-n", str(pr["max_tokens"]), "-f", pfile]
             peak_vram = [0.0]
             stop_poll = threading.Event()
-            def _poll_vram():
+            def _poll_vram(stop_poll=stop_poll, peak_vram=peak_vram):
                 while not stop_poll.is_set():
                     v = query_gpu_vram_mib().get("total_used_mib") or 0.0
                     if v > peak_vram[0]:

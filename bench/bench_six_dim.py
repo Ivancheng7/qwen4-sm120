@@ -451,7 +451,7 @@ class GpuTelemetrySampler:
             energy_j = statistics.fmean(s["power_w"] for s in samples) * dur
         else:
             energy_j = samples[0]["power_w"] * max(0.0, samples[0]["t"] - t_start)
-            for a, b in zip(samples, samples[1:]):
+            for a, b in zip(samples, samples[1:], strict=False):
                 dt = max(0.0, b["t"] - a["t"])
                 energy_j += 0.5 * (a["power_w"] + b["power_w"]) * dt
             energy_j += samples[-1]["power_w"] * max(0.0, t_end - samples[-1]["t"])
@@ -827,12 +827,10 @@ def run_six_dim_benchmark(args: argparse.Namespace) -> Dict[str, Any]:
                 flush=True,
             )
 
-        dim1_all_t1 = time.perf_counter()
 
         # --- Dimension 2: Tail Latency (Cold Start, TTFT p50/p95, Per-Token ITL p50/p95/p99 & CV) ---
         ttft_samples: List[float] = []
         all_itl_ms: List[float] = []
-        lat_t0 = time.perf_counter()
         lat_gen_tokens = 0
         for trial in range(args.latency_trials):
             prompt = build_calibrated_prompt(args.latency_prompt_tokens, f"lat-{trial}", tok_obj=tok_obj)

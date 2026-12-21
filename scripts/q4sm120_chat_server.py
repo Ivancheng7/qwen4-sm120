@@ -1571,7 +1571,7 @@ class EngineBackend:
                     tail = "\n".join(self._daemon_stderr_tail)
                     rc = proc.returncode
                     self._kill_daemon_locked()
-                    raise RuntimeError(f"Daemon exited prematurely (rc={rc}) before READY:\n{tail}")
+                    raise RuntimeError(f"Daemon exited prematurely (rc={rc}) before READY:\n{tail}") from None
                 continue
             if line is None:
                 rc = proc.wait()

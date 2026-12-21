@@ -32,7 +32,6 @@ import datetime as _dt
 import hashlib
 import json
 import math
-import os
 import re
 import shutil
 import struct
@@ -1127,7 +1126,7 @@ def run_layer2_twin(cuda_bin: Path, lock_file: Optional[str] = DEFAULT_LOCK_FILE
             assert len(cuda_vals) == len(ref_vals)
             max_abs = 0.0
             non_finite = 0
-            for c, r in zip(cuda_vals, ref_vals):
+            for c, r in zip(cuda_vals, ref_vals, strict=True):
                 if not math.isfinite(c) or not math.isfinite(r):
                     non_finite += 1
                 else:
@@ -1173,8 +1172,8 @@ def run_layer2_twin(cuda_bin: Path, lock_file: Optional[str] = DEFAULT_LOCK_FILE
             cuda_w2 = _read_f32_bin(out2_p)
             py_w1 = [v for row in py_wht_rows(mat, blk) for v in row]
 
-            inv_err = max(abs(a - b) for a, b in zip(cuda_w2, flat_in))
-            py_cuda_err = max(abs(a - b) for a, b in zip(cuda_w1, py_w1))
+            inv_err = max(abs(a - b) for a, b in zip(cuda_w2, flat_in, strict=True))
+            py_cuda_err = max(abs(a - b) for a, b in zip(cuda_w1, py_w1, strict=True))
             n_in = math.sqrt(sum(v * v for v in flat_in))
             n_out = math.sqrt(sum(v * v for v in cuda_w1))
             parseval_rel = abs(n_out - n_in) / max(n_in, 1e-12)
@@ -1193,7 +1192,7 @@ def run_layer2_twin(cuda_bin: Path, lock_file: Optional[str] = DEFAULT_LOCK_FILE
             )
             y_cuda = _read_f32_bin(y_p)
             y_ref = [sum(x_vec[j] * mat[r][j] for j in range(k)) for r in range(rows)]
-            dot_max_abs = max(abs(a - b) for a, b in zip(y_cuda, y_ref))
+            dot_max_abs = max(abs(a - b) for a, b in zip(y_cuda, y_ref, strict=True))
             dot_rel = dot_max_abs / max(max(abs(v) for v in y_ref), 1e-12)
 
             ok = (inv_err < 1e-5 and py_cuda_err < 1e-5 and parseval_rel < 1e-5 and dot_rel < 1e-5)
@@ -1235,7 +1234,7 @@ def _cosine_and_sqnr(y_ref: Sequence[float], y_q: Sequence[float]) -> Tuple[floa
     nq = 0.0
     err2 = 0.0
     max_abs = 0.0
-    for r, q in zip(y_ref, y_q):
+    for r, q in zip(y_ref, y_q, strict=True):
         d = r - q
         if abs(d) > max_abs:
             max_abs = abs(d)
@@ -1563,11 +1562,11 @@ def run_layer5_golden_compact(
             if o_ids[0] in r_ids[:5]:
                 top5_hits += 1
         # Truncated KL(P_ref || P_ours) over ref top-K support using floor log-prob for missing tokens
-        o_map = {tid: lp for tid, lp in zip(o_ids, o_lp)}
+        o_map = {tid: lp for tid, lp in zip(o_ids, o_lp, strict=True)}
         o_floor = min(o_lp) - 1.0 if o_lp else -20.0
         p_sum = 0.0
         kl_t = 0.0
-        for tid, lrv in zip(r_ids, r_lp):
+        for tid, lrv in zip(r_ids, r_lp, strict=True):
             p = math.exp(lrv)
             lov = o_map.get(tid, o_floor)
             kl_t += p * (lrv - lov)
@@ -1671,7 +1670,7 @@ def run_layer5_golden(
         o_row = [float(v) for v in ours_logits[t]]
         lr = _log_softmax_row(r_row)
         lo = _log_softmax_row(o_row)
-        kl = sum(math.exp(lrv) * (lrv - lov) for lrv, lov in zip(lr, lo))
+        kl = sum(math.exp(lrv) * (lrv - lov) for lrv, lov in zip(lr, lo, strict=True))
         kls.append(max(0.0, kl))
 
         r_top5 = sorted(range(len(r_row)), key=lambda i: r_row[i], reverse=True)[:5]
@@ -1862,7 +1861,7 @@ def run_self_test(cuda_bin: Path, lock_file: Optional[str], real_file: Optional[
         for nm, (il, sh) in sorted(exp_map.items()):
             ndim = len(sh)
             if ".moe.routed." in nm:
-                rows, k = sh[0] * sh[1], sh[2]
+                _, k = sh[0] * sh[1], sh[2]
                 dt = DTYPE_HQ3_G32 if nm.endswith(".down") else DTYPE_HQ2_G32
                 flags = TFLAG_GPU_RESIDENT | TFLAG_HADAMARD_K | TFLAG_EXPERT_STACKED
                 wht_b, gs = 64, 32

@@ -488,7 +488,7 @@ def _format_contrast_md(rep: Dict[str, Any]) -> str:
     st = rep["stagnation"]
     if st["paradigm_jump_recommended"]:
         lines.append(
-            f"- **ADVISORY [PARADIGM_JUMP_RECOMMENDED]**: " + "; ".join(st["reasons"])
+            "- **ADVISORY [PARADIGM_JUMP_RECOMMENDED]**: " + "; ".join(st["reasons"])
         )
     else:
         lines.append("- **Velocity**: Active progress (no stagnation alert)")

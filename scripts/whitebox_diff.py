@@ -2435,7 +2435,7 @@ def build_parser() -> argparse.ArgumentParser:
         sp_d.add_argument(f"--{prefix}-ncu-count", type=int, default=1, help=f"NCU --launch-count for {prefix}")
         sp_d.add_argument(f"--{prefix}-ncu-csv-out", default=None, help=f"Save raw NCU CSV for {prefix}")
         sp_d.add_argument(f"--{prefix}-ncu-filter", default=None, help=f"Filter regex inside NCU CSV for {prefix}")
-        sp_d.add_argument(f"--{prefix}-ncu-idx", type=int, default=-1, help=f"Record index in NCU CSV (default -1)")
+        sp_d.add_argument(f"--{prefix}-ncu-idx", type=int, default=-1, help="Record index in NCU CSV (default -1)")
 
     sp_d.add_argument("--hw-preset", default=None, choices=sorted(HARDWARE_PRESETS.keys()), help="Built-in GPU preset")
     sp_d.add_argument("--hw-profile", default=None, help="Path to custom hardware profile JSON")

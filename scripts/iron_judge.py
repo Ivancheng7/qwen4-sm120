@@ -33,7 +33,6 @@ import json
 import math
 import os
 import re
-import shlex
 import shutil
 import statistics
 import subprocess
@@ -436,8 +435,8 @@ def wilcoxon_signed_rank_two_sided(diffs: Sequence[float]) -> Tuple[float, float
             ranks[k] = avg_rank
         i = j + 1
 
-    w_pos = sum(r for r, (_, _, d) in zip(ranks, abs_indexed) if d > 0)
-    w_neg = sum(r for r, (_, _, d) in zip(ranks, abs_indexed) if d < 0)
+    w_pos = sum(r for r, (_, _, d) in zip(ranks, abs_indexed, strict=True) if d > 0)
+    w_neg = sum(r for r, (_, _, d) in zip(ranks, abs_indexed, strict=True) if d < 0)
     w_stat = min(w_pos, w_neg)
 
     mean_w = n * (n + 1) / 4.0
@@ -467,7 +466,7 @@ def evaluate_abba_pairs(
 
     stats_a = _summary_stats(samples_a)
     stats_b = _summary_stats(samples_b)
-    diffs = [a - b for a, b in zip(samples_a, samples_b)]  # positive => B is faster than A
+    diffs = [a - b for a, b in zip(samples_a, samples_b, strict=True)]  # positive => B is faster than A
     med_diff = _quantile(sorted(diffs), 0.5)
     mad_diff = _quantile(sorted(abs(d - med_diff) for d in diffs), 0.5)
     snr = abs(med_diff) / mad_diff if mad_diff > 1e-12 else (float("inf") if abs(med_diff) > 1e-12 else 0.0)
